@@ -360,7 +360,10 @@ ipcMain.handle('update-install', () => {
   if (process.platform === 'darwin') {
     // .../Lumio IPTV.app/Contents/MacOS/Electron -> .../Lumio IPTV.app
     const appBundle = path.resolve(process.execPath, '../../..');
-    if (!app.isPackaged || !appBundle.endsWith('.app')) throw new Error('Not a packaged app');
+    // build-mac.sh ships Electron's binary unrenamed ("Electron"), which makes
+    // app.isPackaged false, so tell a dev run apart by node_modules instead.
+    const devRun = process.execPath.includes(`${path.sep}node_modules${path.sep}`);
+    if (devRun || !appBundle.endsWith('.app')) throw new Error('Not a packaged app');
     // Once this process has exited: mount the DMG, swap the bundle in place and relaunch.
     // If the swap fails, the DMG is opened so it can be installed by hand.
     const script = [
