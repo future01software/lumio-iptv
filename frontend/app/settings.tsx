@@ -9,12 +9,14 @@ import { useAccount } from "@/src/store/account-store";
 import { useAppLock } from "@/src/store/app-lock-store";
 import { useI18n, LOCALE_INFO, type Locale } from "@/src/store/i18n-store";
 import { useTheme } from "@/src/store/theme-store";
-import { usePlayerSettings, type AspectMode, type OsdShade, type StartScreen, type BufferSize } from "@/src/store/player-settings-store";
+import { usePlayerSettings, BUFFER_SECONDS_MIN, BUFFER_SECONDS_MAX, type AspectMode, type OsdShade, type StartScreen, type BufferSize, type LiveFormat, type PlayerEngine, type DecoderMode } from "@/src/store/player-settings-store";
+import { AUTO_FRAME_RATE_SUPPORTED } from "@/src/services/display-mode";
 import { PERF_MODE, savePerfMode, type PerfMode } from "@/src/utils/perf";
 import { useResponsive } from "@/src/hooks/use-responsive";
 import { useProfiles } from "@/src/store/profile-store";
 import { useDownloads } from "@/src/store/downloads-store";
 import { ProfileAvatar } from "@/src/components/profile/ProfileAvatar";
+import { SavedToast, flashSaved } from "@/src/components/SavedToast";
 import { colors, spacing, radius, font } from "@/src/theme/tokens";
 import { withAlpha } from "@/src/utils/color";
 import { useUpdates } from "@/src/store/update-store";
@@ -57,6 +59,22 @@ const PLAYBACK_MODES: { value: BufferSize; label: string; hint: string }[] = [
   { value: "small", label: "Hızlı açılış", hint: "Kanal hemen açılır; zayıf bağlantıda takılabilir." },
   { value: "normal", label: "Dengeli", hint: "Çoğu bağlantı için önerilen." },
   { value: "large", label: "Kesintisiz", hint: "Canlı yayını ~45 sn geriden oynatır; sağlayıcı arada takılsa da görüntü donmaz." },
+  { value: "custom", label: "Özel", hint: "Tampon süresini saniye olarak kendin seç." },
+];
+const LIVE_FORMATS: { value: LiveFormat; label: string; hint: string }[] = [
+  { value: "hls", label: "HLS (.m3u8)", hint: "Önerilen. Kanallar hızlı açılır." },
+  { value: "ts", label: "MPEG-TS (.ts)", hint: "Tek parça yayın. Bazı sağlayıcılarda daha az takılır." },
+];
+const IS_ANDROID = Platform.OS === "android";
+const PLAYER_ENGINES: { value: PlayerEngine; label: string; hint: string }[] = [
+  { value: "auto", label: "Otomatik", hint: "ExoPlayer; oynatamadığı yayında VLC'ye geçer." },
+  { value: "exo", label: "ExoPlayer", hint: "Android'in kendi oynatıcısı. VLC'ye hiç geçmez." },
+  { value: "vlc", label: "VLC", hint: "Her şeyi VLC ile oynatır; eski veya farklı kodekli yayınlar için." },
+];
+const DECODERS: { value: DecoderMode; label: string; hint: string }[] = [
+  { value: "auto", label: "Otomatik", hint: "Donanım; olmazsa işlemci." },
+  { value: "hw", label: "Donanım", hint: "Her zaman cihazın video çipi. Görüntü bozuksa Yazılım'ı dene." },
+  { value: "sw", label: "Yazılım", hint: "İşlemci çözer. Uyumlu ama zayıf kutularda takılabilir." },
 ];
 const ASPECTS: { value: AspectMode; label: string }[] = [
   { value: "contain", label: "Otomatik (sığdır)" },
@@ -165,9 +183,9 @@ function OptionRow<T extends string | number>({ label, icon, value, options, onC
 }
 
 /** Hour offset for the guide, with − / + instead of cycling through 25 values. */
-function StepperRow({ label, icon, value, format, onChange, min, max, accentColor }: {
+function StepperRow({ label, icon, value, format, onChange, min, max, accentColor, step = 1, testID = "epg-shift" }: {
   label: string; icon?: keyof typeof Ionicons.glyphMap; value: number; format: (v: number) => string;
-  onChange: (v: number) => void; min: number; max: number; accentColor: string;
+  onChange: (v: number) => void; min: number; max: number; accentColor: string; step?: number; testID?: string;
 }) {
   const btn = (d: number, name: keyof typeof Ionicons.glyphMap, id: string) => (
     <Pressable
@@ -183,9 +201,9 @@ function StepperRow({ label, icon, value, format, onChange, min, max, accentColo
     <View style={styles.row}>
       <RowIcon icon={icon} accentColor={accentColor} />
       <Text style={styles.rowLabel}>{label}</Text>
-      {btn(-1, "remove", "epg-shift-minus")}
+      {btn(-step, "remove", `${testID}-minus`)}
       <Text style={[styles.rowValue, { minWidth: 64, textAlign: "center", color: colors.onSurface }]}>{format(value)}</Text>
-      {btn(1, "add", "epg-shift-plus")}
+      {btn(step, "add", `${testID}-plus`)}
     </View>
   );
 }
@@ -278,8 +296,6 @@ export function SettingsView({ embedded = false }: { embedded?: boolean }) {
   const setResume = usePlayerSettings((s) => s.setResume);
   const showClock = usePlayerSettings((s) => s.showClock);
   const setShowClock = usePlayerSettings((s) => s.setShowClock);
-  const hwAccel = usePlayerSettings((s) => s.hwAccel);
-  const setHwAccel = usePlayerSettings((s) => s.setHwAccel);
   const hideAdult = usePlayerSettings((s) => s.hideAdult);
   const setHideAdult = usePlayerSettings((s) => s.setHideAdult);
   const bufferSize = usePlayerSettings((s) => s.bufferSize);
@@ -294,6 +310,16 @@ export function SettingsView({ embedded = false }: { embedded?: boolean }) {
   const setOsdShade = usePlayerSettings((s) => s.setOsdShade);
   const startScreen = usePlayerSettings((s) => s.startScreen);
   const setStartScreen = usePlayerSettings((s) => s.setStartScreen);
+  const bufferSeconds = usePlayerSettings((s) => s.bufferSeconds);
+  const setBufferSeconds = usePlayerSettings((s) => s.setBufferSeconds);
+  const liveFormat = usePlayerSettings((s) => s.liveFormat);
+  const setLiveFormat = usePlayerSettings((s) => s.setLiveFormat);
+  const playerEngine = usePlayerSettings((s) => s.playerEngine);
+  const setPlayerEngine = usePlayerSettings((s) => s.setPlayerEngine);
+  const decoder = usePlayerSettings((s) => s.decoder);
+  const setDecoder = usePlayerSettings((s) => s.setDecoder);
+  const autoFrameRate = usePlayerSettings((s) => s.autoFrameRate);
+  const setAutoFrameRate = usePlayerSettings((s) => s.setAutoFrameRate);
   const hideNoGuide = usePlayerSettings((s) => s.hideNoGuide);
   const setHideNoGuide = usePlayerSettings((s) => s.setHideNoGuide);
   const clearCaches = useIPTV((s) => s.clearCaches);
@@ -440,11 +466,40 @@ export function SettingsView({ embedded = false }: { embedded?: boolean }) {
         <ToggleRow icon="play-circle-outline" label={t("settings.autoplay")} value={autoplay} onValueChange={setAutoplay} testID="set-autoplay" accentColor={accentColor} />
         <ToggleRow icon="play-skip-forward-outline" label={t("settings.resume")} value={resume} onValueChange={setResume} testID="set-resume" accentColor={accentColor} />
         <OptionRow icon="speedometer-outline" label="Oynatma modu" value={bufferSize} options={PLAYBACK_MODES} onChange={setBufferSize} accentColor={accentColor} testID="set-playback-mode" />
-        <OptionRow icon="expand-outline" label="Varsayılan ekran oranı" value={defaultAspect} options={ASPECTS} onChange={setDefaultAspect} accentColor={accentColor} testID="set-aspect" />
-        {!IS_WEB && (
-          <ToggleRow icon="hardware-chip-outline" label={t("settings.hw")} value={hwAccel} onValueChange={setHwAccel} testID="set-hw" accentColor={accentColor} />
+        {bufferSize === "custom" && (
+          <StepperRow
+            icon="hourglass-outline"
+            label="Tampon süresi"
+            value={bufferSeconds}
+            min={BUFFER_SECONDS_MIN}
+            max={BUFFER_SECONDS_MAX}
+            step={5}
+            format={(v) => `${v} sn`}
+            onChange={setBufferSeconds}
+            accentColor={accentColor}
+            testID="set-buffer-seconds"
+          />
         )}
+        <OptionRow icon="radio-outline" label="Canlı yayın formatı" value={liveFormat} options={LIVE_FORMATS} onChange={setLiveFormat} accentColor={accentColor} testID="set-live-format" />
+        <OptionRow icon="expand-outline" label="Varsayılan ekran oranı" value={defaultAspect} options={ASPECTS} onChange={setDefaultAspect} accentColor={accentColor} testID="set-aspect" />
       </Group>
+      {bufferSize === "custom" && (
+        <Text style={styles.note}>Canlı yayın bu kadar saniye geriden oynar; sağlayıcı bu süreden kısa takılırsa görüntü donmaz. Uzun süre kanal açılışını da geciktirir.</Text>
+      )}
+      {IS_ANDROID && (
+        <>
+          <Group title="Oynatıcı motoru">
+            <OptionRow icon="film-outline" label="Oynatıcı" value={playerEngine} options={PLAYER_ENGINES} onChange={setPlayerEngine} accentColor={accentColor} testID="set-player-engine" />
+            <OptionRow icon="hardware-chip-outline" label="Video kod çözücü" value={decoder} options={DECODERS} onChange={setDecoder} accentColor={accentColor} testID="set-decoder" />
+            {AUTO_FRAME_RATE_SUPPORTED && (
+              <ToggleRow icon="pulse-outline" label="Otomatik kare eşitleme" value={autoFrameRate} onValueChange={setAutoFrameRate} testID="set-afr" accentColor={accentColor} />
+            )}
+          </Group>
+          <Text style={styles.note}>
+            Kod çözücü VLC ile oynatırken geçerlidir.{AUTO_FRAME_RATE_SUPPORTED ? " Otomatik kare eşitleme, TV'nin yenileme hızını yayının kare hızına (ör. 25 fps için 50 Hz) ayarlar; ExoPlayer ile çalışır, geçişte ekran bir an kararabilir." : ""}
+          </Text>
+        </>
+      )}
       <Group title="İzlerken ekranda">
         <ToggleRow icon="time-outline" label={t("settings.clock")} value={showClock} onValueChange={setShowClock} testID="set-clock" accentColor={accentColor} />
         <ToggleRow icon="information-circle-outline" label="Kanal ve liste adı (5 sn gösterilir)" value={showInfoLabel} onValueChange={setShowInfoLabel} testID="set-info-label" accentColor={accentColor} />
@@ -519,7 +574,7 @@ export function SettingsView({ embedded = false }: { embedded?: boolean }) {
         label="Performans modu"
         value={perfMode}
         options={PERF_MODES}
-        onChange={(v) => { setPerfModeState(v); savePerfMode(v); }}
+        onChange={(v) => { setPerfModeState(v); savePerfMode(v); flashSaved(); }}
         accentColor={accentColor}
         testID="set-perf-mode"
         note="Uygulama yeniden açılınca geçerli olur."
@@ -612,6 +667,7 @@ export function SettingsView({ embedded = false }: { embedded?: boolean }) {
             {sectionsByCategory[category]}
           </ScrollView>
         </View>
+        <SavedToast accentColor={accentColor} />
       </View>
     );
   }
@@ -633,6 +689,7 @@ export function SettingsView({ embedded = false }: { embedded?: boolean }) {
         {advancedSection}
         {aboutSection}
       </ScrollView>
+      <SavedToast accentColor={accentColor} />
     </View>
   );
 }

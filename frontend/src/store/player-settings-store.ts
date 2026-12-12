@@ -2,7 +2,15 @@ import { create } from "zustand";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { useIPTV } from "@/src/store/iptv-store";
 
-export type BufferSize = "small" | "normal" | "large";
+export type BufferSize = "small" | "normal" | "large" | "custom";
+/** Live stream container asked from Xtream panels: HLS playlist or one MPEG-TS stream. */
+export type LiveFormat = "hls" | "ts";
+/** Android: which engine plays video ("auto" = ExoPlayer, LibVLC on codec errors). */
+export type PlayerEngine = "auto" | "exo" | "vlc";
+/** Android LibVLC decoding: hardware when possible, hardware only, or CPU only. */
+export type DecoderMode = "auto" | "hw" | "sw";
+export const BUFFER_SECONDS_MIN = 5;
+export const BUFFER_SECONDS_MAX = 120;
 /** Player picture fit on open (same values as the in-player toggle). */
 export type AspectMode = "contain" | "zoom" | "cover" | "fill";
 /** How dark the gradient behind the player's top/bottom bars is. */
@@ -33,6 +41,13 @@ type State = {
   hideNoGuide: boolean;
   /** Full-screen player: stream info panel (resolution, bitrate, buffer). */
   showStreamStats: boolean;
+  /** Seconds of video kept in reserve when bufferSize is "custom". */
+  bufferSeconds: number;
+  liveFormat: LiveFormat;
+  playerEngine: PlayerEngine;
+  decoder: DecoderMode;
+  /** Android TV: switch the TV's refresh rate to the video's frame rate while playing. */
+  autoFrameRate: boolean;
 
   setAutoplay: (v: boolean) => void;
   setResume: (v: boolean) => void;
@@ -49,14 +64,19 @@ type State = {
   setStartScreen: (v: StartScreen) => void;
   setHideNoGuide: (v: boolean) => void;
   setShowStreamStats: (v: boolean) => void;
+  setBufferSeconds: (v: number) => void;
+  setLiveFormat: (v: LiveFormat) => void;
+  setPlayerEngine: (v: PlayerEngine) => void;
+  setDecoder: (v: DecoderMode) => void;
+  setAutoFrameRate: (v: boolean) => void;
   init: () => Promise<void>;
 };
 
 function persist(state: State) {
-  const { autoplay, resume, hwAccel, bufferSize, hideAdult, epgShift, volume, muted, showClock, showInfoLabel, defaultAspect, osdShade, startScreen, hideNoGuide, showStreamStats } = state;
+  const { autoplay, resume, hwAccel, bufferSize, hideAdult, epgShift, volume, muted, showClock, showInfoLabel, defaultAspect, osdShade, startScreen, hideNoGuide, showStreamStats, bufferSeconds, liveFormat, playerEngine, decoder, autoFrameRate } = state;
   AsyncStorage.setItem(
     STORAGE_KEY,
-    JSON.stringify({ autoplay, resume, hwAccel, bufferSize, hideAdult, epgShift, volume, muted, showClock, showInfoLabel, defaultAspect, osdShade, startScreen, hideNoGuide, showStreamStats }),
+    JSON.stringify({ autoplay, resume, hwAccel, bufferSize, hideAdult, epgShift, volume, muted, showClock, showInfoLabel, defaultAspect, osdShade, startScreen, hideNoGuide, showStreamStats, bufferSeconds, liveFormat, playerEngine, decoder, autoFrameRate }),
   ).catch(() => {});
 }
 
@@ -76,10 +96,16 @@ export const usePlayerSettings = create<State>((set, get) => ({
   startScreen: "home",
   hideNoGuide: false,
   showStreamStats: false,
+  bufferSeconds: 30,
+  liveFormat: "hls",
+  playerEngine: "auto",
+  decoder: "auto",
+  autoFrameRate: false,
 
   setAutoplay: (v) => { set({ autoplay: v }); persist(get()); },
   setResume: (v) => { set({ resume: v }); persist(get()); },
-  setHwAccel: (v) => { set({ hwAccel: v }); persist(get()); },
+  // hwAccel is the older on/off form of `decoder`; keep both in step.
+  setHwAccel: (v) => { set({ hwAccel: v, decoder: v ? (get().decoder === "sw" ? "auto" : get().decoder) : "sw" }); persist(get()); },
   setBufferSize: (v) => { set({ bufferSize: v }); persist(get()); },
   setHideAdult: (v) => {
     set({ hideAdult: v });
@@ -101,6 +127,14 @@ export const usePlayerSettings = create<State>((set, get) => ({
   setStartScreen: (v) => { set({ startScreen: v }); persist(get()); },
   setHideNoGuide: (v) => { set({ hideNoGuide: v }); persist(get()); },
   setShowStreamStats: (v) => { set({ showStreamStats: v }); persist(get()); },
+  setBufferSeconds: (v) => {
+    set({ bufferSeconds: Math.round(Math.min(BUFFER_SECONDS_MAX, Math.max(BUFFER_SECONDS_MIN, v))) });
+    persist(get());
+  },
+  setLiveFormat: (v) => { set({ liveFormat: v }); persist(get()); },
+  setPlayerEngine: (v) => { set({ playerEngine: v }); persist(get()); },
+  setDecoder: (v) => { set({ decoder: v, hwAccel: v !== "sw" }); persist(get()); },
+  setAutoFrameRate: (v) => { set({ autoFrameRate: v }); persist(get()); },
 
   init: async () => {
     try {
@@ -123,6 +157,12 @@ export const usePlayerSettings = create<State>((set, get) => ({
         startScreen: s.startScreen ?? "home",
         hideNoGuide: s.hideNoGuide ?? false,
         showStreamStats: s.showStreamStats ?? false,
+        bufferSeconds: typeof s.bufferSeconds === "number" ? s.bufferSeconds : 30,
+        liveFormat: s.liveFormat === "ts" ? "ts" : "hls",
+        playerEngine: s.playerEngine ?? "auto",
+        // Settings saved before `decoder` existed only had the hwAccel switch.
+        decoder: s.decoder ?? (s.hwAccel === false ? "sw" : "auto"),
+        autoFrameRate: s.autoFrameRate ?? false,
       });
     } catch {}
   },

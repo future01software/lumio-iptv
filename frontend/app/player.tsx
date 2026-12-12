@@ -10,7 +10,10 @@ import Animated, { useAnimatedStyle, useSharedValue, runOnJS } from "react-nativ
 import { useIPTV } from "@/src/store/iptv-store";
 import { useI18n } from "@/src/store/i18n-store";
 import { useTheme } from "@/src/store/theme-store";
-import { usePlayerSettings } from "@/src/store/player-settings-store";
+import { usePlayerSettings, type BufferSize } from "@/src/store/player-settings-store";
+import { withLiveFormat, isTsStream } from "@/src/utils/live-format";
+import { createTsPlayer } from "@/src/services/tsPlayer";
+import { setDisplayFrameRate, resetDisplayFrameRate } from "@/src/services/display-mode";
 import { useResponsive } from "@/src/hooks/use-responsive";
 import { isCastNativeAvailable } from "@/src/components/CastButton";
 import { colors, spacing, radius, font } from "@/src/theme/tokens";
@@ -201,6 +204,42 @@ const VLC_CACHING_PRESETS = {
   large: { network: 4000, live: 4000, file: 2000 },
 } as const;
 
+// "Özel" playback mode: the user picks how many seconds of video to keep in hand.
+// Each engine gets the closest equivalent of that reserve.
+function hlsBufferConfig(size: BufferSize, sec: number) {
+  if (size !== "custom") return HLS_BUFFER_PRESETS[size];
+  // Seconds, not segment counts. The live delay is still capped by the provider's
+  // playlist window; hls.js clamps it.
+  return {
+    backBufferLength: 30,
+    maxBufferLength: Math.max(60, sec * 2),
+    maxMaxBufferLength: Math.max(90, sec * 2 + 30),
+    maxBufferSize: (sec > 30 ? 120 : 60) * 1000 * 1000,
+    liveSyncDuration: sec,
+    liveMaxLatencyDuration: Math.max(sec + 30, Math.round(sec * 2.5)),
+  };
+}
+
+function nativeBufferOptions(live: boolean, size: BufferSize, sec: number) {
+  if (size !== "custom") return NATIVE_BUFFER_PRESETS[live ? "live" : "vod"][size];
+  return {
+    preferredForwardBufferDuration: live ? sec : Math.max(45, sec),
+    minBufferForPlayback: Math.min(10, Math.max(2, sec / 5)),
+    maxBufferBytes: Math.min(250, Math.max(64, sec * 2)) * MB,
+  };
+}
+
+function vlcCaching(size: BufferSize, sec: number) {
+  if (size !== "custom") return VLC_CACHING_PRESETS[size];
+  const ms = Math.min(60, sec) * 1000;
+  return { network: ms, live: ms, file: Math.max(500, ms / 2) };
+}
+
+/** Seconds a live TS stream collects before it starts (desktop mpegts.js path). */
+function tsReserveSeconds(size: BufferSize, sec: number) {
+  return size === "custom" ? sec : size === "large" ? 30 : size === "normal" ? 4 : 0;
+}
+
 // Chromium reports every direct-play failure as "no supported source", which
 // hides whether the provider refused the file or the codec is unsupported.
 // Probe the first bytes to tell the user which one it actually is.
@@ -240,7 +279,9 @@ const WebHlsVideo = React.forwardRef<WebVideoHandle, {
   startAt?: number;
   volume?: number;
   muted?: boolean;
-  bufferSize?: keyof typeof HLS_BUFFER_PRESETS;
+  bufferSize?: BufferSize;
+  /** Used when bufferSize is "custom". */
+  bufferSeconds?: number;
   onBuffering: (value: boolean) => void;
   onError: (message: string) => void;
   onPlayingChange: (value: boolean) => void;
@@ -258,6 +299,7 @@ const WebHlsVideo = React.forwardRef<WebVideoHandle, {
   volume = 1,
   muted = false,
   bufferSize = "normal",
+  bufferSeconds = 30,
   onBuffering,
   onError,
   onPlayingChange,
@@ -320,6 +362,8 @@ const WebHlsVideo = React.forwardRef<WebVideoHandle, {
     let cancelled = false;
     failureReportedRef.current = false;
     onBuffering(true);
+    // Settings > Canlı yayın formatı: TS. One continuous stream, remuxed by mpegts.js.
+    const isLiveTs = kind === "live" && isTsStream(src);
 
     async function attachSource() {
       try {
@@ -331,7 +375,22 @@ const WebHlsVideo = React.forwardRef<WebVideoHandle, {
         const isDirectPlay = looksLikeDirectMedia || kind === "movie" || kind === "series";
         directPlayRef.current = isDirectPlay;
         
-        if (isDirectPlay || (canNativeHls && isSafariOrIOS)) {
+        if (isLiveTs) {
+          hlsActiveRef.current = true;
+          const ts = await createTsPlayer({
+            media,
+            src,
+            reserveSec: tsReserveSeconds(bufferSize, bufferSeconds),
+            autoPlay,
+            onFatal: (message) => {
+              hlsActiveRef.current = false;
+              onBuffering(false);
+              onError(message);
+            },
+          });
+          if (cancelled) ts.destroy();
+          else hls = ts;
+        } else if (isDirectPlay || (canNativeHls && isSafariOrIOS)) {
           media.src = src;
           media.load();
           if (autoPlay && !cancelled) {
@@ -353,7 +412,7 @@ const WebHlsVideo = React.forwardRef<WebVideoHandle, {
             config: {
               lowLatencyMode: false,
               startFragPrefetch: true,
-              ...HLS_BUFFER_PRESETS[bufferSize],
+              ...hlsBufferConfig(bufferSize, bufferSeconds),
             },
             onManifestParsed: () => {
               if (autoPlay && !cancelled) {
@@ -390,7 +449,7 @@ const WebHlsVideo = React.forwardRef<WebVideoHandle, {
         media.load();
       } catch {}
     };
-  }, [autoPlay, bufferSize, onBuffering, onError, src, reportDirectFailure]);
+  }, [autoPlay, bufferSize, bufferSeconds, kind, onBuffering, onError, src, reportDirectFailure]);
 
   const objectFit =
     resizeMode === "fill" ? "fill" :
@@ -445,7 +504,7 @@ const WebHlsVideo = React.forwardRef<WebVideoHandle, {
         reportDirectFailure();
         return;
       }
-      // hls.js is playing: createRecoveringHls recovers and only reports a real failure.
+      // hls.js / mpegts.js is playing: it recovers and only reports a real failure.
       if (hlsActiveRef.current) return;
       onBuffering(false);
       onError("Canlı yayın açılamadı. Kaynak, tarayıcının CORS engeline takılıyor olabilir.");
@@ -526,7 +585,7 @@ const clockStyles = StyleSheet.create({
 
 export default function Player() {
   const router = useRouter();
-  const { url, title, kind, itemId, position, logo, seriesId } = useLocalSearchParams<{
+  const { url: rawUrl, title, kind, itemId, position, logo, seriesId } = useLocalSearchParams<{
     url: string; title: string; kind: "live" | "movie" | "series"; itemId: string; position?: string; logo?: string; seriesId?: string;
   }>();
   const upsertHistory = useIPTV((s) => s.upsertHistory);
@@ -536,8 +595,14 @@ export default function Player() {
   const { accentColor } = useTheme();
   const autoplaySetting = usePlayerSettings((s) => s.autoplay);
   const resumeSetting = usePlayerSettings((s) => s.resume);
-  const hwAccelSetting = usePlayerSettings((s) => s.hwAccel);
   const bufferSizeSetting = usePlayerSettings((s) => s.bufferSize);
+  const bufferSecondsSetting = usePlayerSettings((s) => s.bufferSeconds);
+  const liveFormatSetting = usePlayerSettings((s) => s.liveFormat);
+  const playerEngineSetting = usePlayerSettings((s) => s.playerEngine);
+  const decoderSetting = usePlayerSettings((s) => s.decoder);
+  const autoFrameRateSetting = usePlayerSettings((s) => s.autoFrameRate);
+  // Live channels play in the container picked in Settings (HLS or TS).
+  const url = kind === "live" ? withLiveFormat(String(rawUrl || ""), liveFormatSetting) : rawUrl;
   const showClockSetting = usePlayerSettings((s) => s.showClock);
   const showInfoLabelSetting = usePlayerSettings((s) => s.showInfoLabel);
   const showStatsSetting = usePlayerSettings((s) => s.showStreamStats) && Platform.OS === "web";
@@ -612,7 +677,7 @@ export default function Player() {
     // phones keep playing for background audio / PiP; a TV has neither, so HOME must stop it
     p.staysActiveInBackground = !Platform.isTV;
     forceAudioOn(p as any);
-    try { p.bufferOptions = NATIVE_BUFFER_PRESETS[isLive ? "live" : "vod"][bufferSizeSetting]; } catch {}
+    try { p.bufferOptions = nativeBufferOptions(isLive, bufferSizeSetting, bufferSecondsSetting); } catch {}
     if (!isLive && startAt > 0) {
       try { p.currentTime = startAt; } catch {}
     }
@@ -663,7 +728,9 @@ export default function Player() {
   const resumeAppliedRef = useRef(false);
   const seekingRef = useRef(false);
   const seekTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const [useNativeCodecPlayer, setUseNativeCodecPlayer] = useState(false);
+  // Settings > Oynatıcı (Android): "vlc" always plays on LibVLC.
+  const preferVlc = Platform.OS === "android" && !!VLCPlayer && playerEngineSetting === "vlc";
+  const [useNativeCodecPlayer, setUseNativeCodecPlayer] = useState(preferVlc);
   const [vlcPaused, setVlcPaused] = useState(!autoplaySetting);
   // TV: pressing HOME only backgrounds the app, and both players kept going (picture
   // gone, sound and network still running behind the launcher). Pause on background.
@@ -678,9 +745,11 @@ export default function Player() {
   }, [player]);
   const [vlcSeek, setVlcSeek] = useState(0);
   const canUseNativeCodecPlayer = Platform.OS === "android" && !!VLCPlayer;
+  // "exo": stay on ExoPlayer, no automatic switch to LibVLC.
+  const vlcFailoverAllowed = canUseNativeCodecPlayer && playerEngineSetting !== "exo";
   const shouldUseNativeCodecPlayer = canUseNativeCodecPlayer && useNativeCodecPlayer;
   const vlcSource = React.useMemo(() => {
-    const caching = VLC_CACHING_PRESETS[bufferSizeSetting];
+    const caching = vlcCaching(bufferSizeSetting, bufferSecondsSetting);
     return {
       uri: String(url || ""),
       initType: 2,
@@ -689,8 +758,9 @@ export default function Player() {
       // main cause of stutter on low-power Android TV boxes when this fallback kicks in.
       // The Settings "Hardware Acceleration" toggle can force it off for boxes where
       // hw decode itself is the problem.
-      hwDecoderEnabled: hwAccelSetting ? 1 : 0,
-      hwDecoderForced: 0,
+      // Settings > Kod çözücü: auto = hardware when it works, hw = hardware only, sw = CPU.
+      hwDecoderEnabled: decoderSetting === "sw" ? 0 : 1,
+      hwDecoderForced: decoderSetting === "hw" ? 1 : 0,
       initOptions: [
         "--no-mediacodec-dr",
         "--no-omxil-dr",
@@ -712,7 +782,7 @@ export default function Player() {
         ":no-video-title-show",
       ],
     };
-  }, [url, hwAccelSetting, bufferSizeSetting]);
+  }, [url, decoderSetting, bufferSizeSetting, bufferSecondsSetting]);
 
   const loadSourceAndPlay = React.useCallback(async (nextUrl: string, mode: "auto" | "hls" = "auto") => {
     if (!nextUrl) return;
@@ -721,7 +791,7 @@ export default function Player() {
     setBuffering(true);
     resumeAppliedRef.current = false;
     seekingRef.current = false;
-    setUseNativeCodecPlayer(false);
+    setUseNativeCodecPlayer(preferVlc);
     setVlcPaused(false);
     setVlcSeek(0);
     if (isWebPlayer) {
@@ -818,7 +888,8 @@ export default function Player() {
   currentRef.current = current;
   const cast = useChromecast(
     {
-      url: String(url || ""),
+      // The original URL: a Cast receiver plays HLS, not the TS stream.
+      url: String(rawUrl || ""),
       title: String((isLive ? cleanChannelName(String(title || "")) : title) || ""),
       logo: (logo as string) || undefined,
       isLive,
@@ -872,6 +943,19 @@ export default function Player() {
     };
   }, []);
 
+  // Settings > Otomatik kare eşitleme (Android TV, ExoPlayer): match the TV's refresh
+  // rate to the video's frame rate while the player is open.
+  useEffect(() => {
+    if (isWebPlayer || !Platform.isTV || !autoFrameRateSetting || shouldUseNativeCodecPlayer) return;
+    const apply = (fps?: number | null) => { if (fps && fps > 0) setDisplayFrameRate(fps); };
+    try { apply((player as any).videoTrack?.frameRate); } catch {}
+    const sub = (player as any).addListener?.("videoTrackChange", (ev: any) => apply(ev?.videoTrack?.frameRate));
+    return () => {
+      try { sub?.remove?.(); } catch {}
+      resetDisplayFrameRate();
+    };
+  }, [player, autoFrameRateSetting, shouldUseNativeCodecPlayer, isWebPlayer]);
+
   useEffect(() => {
     if (isWebPlayer) return;
     let subs: any[] = [];
@@ -906,7 +990,7 @@ export default function Player() {
 
               // Some IPTV streams use MP2 audio (audio/mpeg-L2). Expo-video/MediaCodec
               // can reject those streams. On Android native builds, fall back to LibVLC if installed.
-              if (canUseNativeCodecPlayer && isUnsupportedMp2AudioError(message)) {
+              if (vlcFailoverAllowed && isUnsupportedMp2AudioError(message)) {
                 console.warn("Switching to native codec player fallback for MP2 audio stream");
                 setError(null);
                 setBuffering(true);
@@ -925,7 +1009,7 @@ export default function Player() {
               // Anything the built-in player can't decode (or can't make sense of even
               // after the HLS retry) gets one more chance on LibVLC before we give up.
               if (
-                canUseNativeCodecPlayer &&
+                vlcFailoverAllowed &&
                 !isNetworkError(message) &&
                 (isCodecOrRendererError(message) || looksLikeExtractorError(message))
               ) {
@@ -1411,6 +1495,7 @@ export default function Player() {
               volume={volume}
               muted={muted}
               bufferSize={bufferSizeSetting}
+              bufferSeconds={bufferSecondsSetting}
               onBuffering={setBuffering}
               onError={setError}
               onPlayingChange={setIsPlaying}

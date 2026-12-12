@@ -2,6 +2,8 @@ import React, { useEffect, useRef } from "react";
 import { View, StyleSheet, Platform } from "react-native";
 import { useVideoPlayer, VideoView } from "expo-video";
 import { createRecoveringHls, readStreamStats, type StreamStats } from "@/src/services/recoveringHls";
+import { createTsPlayer } from "@/src/services/tsPlayer";
+import { isTsStream } from "@/src/utils/live-format";
 
 type Props = {
   src: string,
@@ -85,7 +87,19 @@ export default function MiniPlayer(props: Props) {
         const canNativeHls = video!.canPlayType("application/vnd.apple.mpegurl") !== "";
         const isSafariOrIOS = /iPad|iPhone|iPod/i.test(navigator.userAgent) || (/Safari/i.test(navigator.userAgent) && !/Chrome/i.test(navigator.userAgent));
 
-        if (looksLikeDirectMedia || (canNativeHls && isSafariOrIOS)) {
+        if (isTsStream(src)) {
+          // Settings > Canlı yayın formatı: TS (previews are always live channels).
+          const ts = await createTsPlayer({
+            media: video!,
+            src,
+            reserveSec: 0,
+            autoPlay: isPlaying,
+            onStarted: () => onReady?.(),
+            onFatal: (message) => onError?.(message),
+          });
+          if (cancelled) ts.destroy();
+          else hls = ts;
+        } else if (looksLikeDirectMedia || (canNativeHls && isSafariOrIOS)) {
           video!.src = src;
           video!.load();
           if (isPlaying && !cancelled) await video!.play().catch(e => console.warn(e));

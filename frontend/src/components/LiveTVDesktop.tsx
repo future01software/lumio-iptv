@@ -11,6 +11,7 @@ import { useIPTV } from "@/src/store/iptv-store";
 import { useProfiles } from "@/src/store/profile-store";
 import { useI18n } from "@/src/store/i18n-store";
 import { usePlayerSettings } from "@/src/store/player-settings-store";
+import { withLiveFormat } from "@/src/utils/live-format";
 import { filterChannels } from "@/src/utils/content-filter";
 import { sortLiveGroups } from "@/src/utils/sort-groups";
 import { cleanChannelName } from "@/src/utils/clean-name";
@@ -81,6 +82,7 @@ export default function LiveTVDesktop() {
   const deferredSearch = useDeferredValue(search);
   // Remembered across launches (Settings > Live TV shows the same switch).
   const hideNoGuide = usePlayerSettings((s) => s.hideNoGuide);
+  const liveFormat = usePlayerSettings((s) => s.liveFormat);
   const setHideNoGuideSetting = usePlayerSettings((s) => s.setHideNoGuide);
   const setHideNoGuide = (fn: (v: boolean) => boolean) => setHideNoGuideSetting(fn(hideNoGuide));
   const [streamStats, setStreamStats] = useState<StreamStats | null>(null);
@@ -400,7 +402,7 @@ export default function LiveTVDesktop() {
         <View style={[styles.topArea, { height: previewH }]}>
           <View style={[styles.playerWrapper, { height: previewH }]}>
             {streamChannel && previewActive ? (
-              <MiniPlayer src={buildWebVideoUrl(streamChannel.url)} isPlaying={true} onStats={setStreamStats} />
+              <MiniPlayer src={buildWebVideoUrl(withLiveFormat(streamChannel.url, liveFormat))} isPlaying={true} onStats={setStreamStats} />
             ) : (
               <View style={styles.noPlayer}><Ionicons name="tv" size={48} color={colors.textMuted} /></View>
             )}

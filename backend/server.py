@@ -1004,7 +1004,8 @@ async def logo_proxy(u: str = Query(...)):
     )
 
 @api_router.get("/play/{stream_id}")
-async def play_stream(request: Request, stream_id: str, t: str = Query(...), proxy: bool = Query(False)):
+async def play_stream(request: Request, stream_id: str, t: str = Query(...), proxy: bool = Query(False),
+                      fmt: str = Query("")):
     payload = decrypt_token(t)
     server = payload["s"].rstrip("/")
     kind = payload["k"]
@@ -1013,8 +1014,9 @@ async def play_stream(request: Request, stream_id: str, t: str = Query(...), pro
     password = payload["p"]
     
     if kind == "live":
-        # Try both .m3u8 and .ts - use .m3u8 for HLS playback
-        redirect_url = f"{server}/live/{username}/{password}/{stream_id}.m3u8"
+        # Settings > Canlı yayın formatı: HLS playlist by default, one MPEG-TS stream with fmt=ts.
+        live_ext = "ts" if fmt == "ts" else "m3u8"
+        redirect_url = f"{server}/live/{username}/{password}/{stream_id}.{live_ext}"
     elif kind == "movie":
         redirect_url = f"{server}/movie/{username}/{password}/{stream_id}{ext}"
     elif kind == "series":

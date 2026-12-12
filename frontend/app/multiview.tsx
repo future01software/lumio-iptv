@@ -9,6 +9,8 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import { useIPTV } from "@/src/store/iptv-store";
 import { useProfiles } from "@/src/store/profile-store";
 import { useTheme } from "@/src/store/theme-store";
+import { usePlayerSettings } from "@/src/store/player-settings-store";
+import { withLiveFormat } from "@/src/utils/live-format";
 import { filterChannels } from "@/src/utils/content-filter";
 import { cleanChannelName } from "@/src/utils/clean-name";
 import { ChannelAvatar } from "@/src/components/ChannelAvatar";
@@ -52,6 +54,7 @@ export default function MultiView() {
   // Streams must stop when this screen is covered (full-screen player) so the
   // provider's connection limit isn't used up in the background.
   const isFocused = useIsFocused();
+  const liveFormat = usePlayerSettings((s) => s.liveFormat);
   const [leaving, setLeaving] = useState(false);
   useEffect(() => {
     if (isFocused) setLeaving(false);
@@ -176,7 +179,7 @@ export default function MultiView() {
                 >
                   {ch ? (
                     <>
-                      {streaming && <MiniPlayer src={buildWebVideoUrl(ch.url)} isPlaying muted={!isActive} />}
+                      {streaming && <MiniPlayer src={buildWebVideoUrl(withLiveFormat(ch.url, liveFormat))} isPlaying muted={!isActive} />}
                       <View style={styles.tileLabel} pointerEvents="none">
                         <Ionicons name={isActive ? "volume-high" : "volume-mute"} size={14} color={isActive ? accentColor : colors.textMuted} />
                         <Text style={styles.tileLabelText} numberOfLines={1}>{cleanChannelName(ch.name)}</Text>
