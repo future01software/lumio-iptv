@@ -1,0 +1,72 @@
+name: Build Android Release
+
+# Manual: builds the APKs that ship, from the committed android/ project (TV scaling,
+# per-ABI splits, R8). No `expo prebuild` here: it would regenerate android/ and drop
+# all of that. Signed when the LUMIO_RELEASE_* secrets exist, otherwise unsigned
+# (compile check only; an unsigned APK can't be installed).
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: 'frontend/package-lock.json'
+
+      - name: Setup Java JDK
+        uses: actions/setup-java@v4
+        with:
+          java-version: '17'
+          distribution: 'temurin'
+
+      - name: Install dependencies
+        working-directory: frontend
+        run: npm ci
+
+      - name: Restore signing key
+        env:
+          KEYSTORE_B64: ${{ secrets.LUMIO_RELEASE_KEYSTORE_B64 }}
+        run: |
+          if [ -n "$KEYSTORE_B64" ]; then
+            printf '%s' "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/lumio-release.keystore"
+            echo "ORG_GRADLE_PROJECT_LUMIO_RELEASE_STORE_FILE=$RUNNER_TEMP/lumio-release.keystore" >> "$GITHUB_ENV"
+          else
+            echo "::warning::No signing key configured; the APKs will be unsigned."
+          fi
+
+      - name: Build release APKs
+        working-directory: frontend/android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleRelease --no-daemon \
+            -PreactNativeArchitectures=arm64-v8a,armeabi-v7a \
+            -Dorg.gradle.jvmargs="-Xmx4g -XX:MaxMetaspaceSize=1g"
+        env:
+          NODE_ENV: production
+          ORG_GRADLE_PROJECT_LUMIO_RELEASE_STORE_PASSWORD: ${{ secrets.LUMIO_RELEASE_STORE_PASSWORD }}
+          ORG_GRADLE_PROJECT_LUMIO_RELEASE_KEY_ALIAS: ${{ secrets.LUMIO_RELEASE_KEY_ALIAS }}
+          ORG_GRADLE_PROJECT_LUMIO_RELEASE_KEY_PASSWORD: ${{ secrets.LUMIO_RELEASE_KEY_PASSWORD }}
+
+      - name: Remove signing key
+        if: always()
+        run: rm -f "$RUNNER_TEMP/lumio-release.keystore"
+
+      - name: Upload APKs
+        uses: actions/upload-artifact@v4
+        with:
+          name: lumio-iptv-android-release
+          path: frontend/android/app/build/outputs/apk/release/*.apk
+          if-no-files-found: error
+          retention-days: 30
