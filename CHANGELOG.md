@@ -1,0 +1,42 @@
+# Yenilikler / What's new
+
+## 1.3.0 (Samsung TV)
+
+> Bu sürüm Samsung TV (Tizen) içindir ve henüz indirmeye açılmadı. Mac, Windows ve Android için son
+> yayın 1.1.18.
+> This version is for Samsung TVs (Tizen) and is not available for download yet. The latest release
+> for macOS, Windows and Android is 1.1.18.
+
+### Canlı TV
+- **Geri tuşu iki adımlı:** izlerken ilk basış kanal rehberini, ikinci basış kategorileri açar. Yayın
+  kesilmeden küçük ekranda devam eder.
+- **OK tuşu:** görüntünün üstünde kanal listesi. Solda kategoriler, favoriler ve son izlenenler.
+- **Aşağı tuşu:** kanal bilgisi (logo, ad, görüntü kalitesi, tarih ve saat) ve kategorinin diğer
+  kanalları. İkinci basış durdur, önceki, sonraki, yayın bilgisi, sığdır, kilitle ve uyku düğmelerini açar.
+- **Sağ / sol tuş ve CH+ / CH−:** açık kategorinin içinde sırayla sonraki ve önceki kanal.
+- **Geçmiş:** son izlenen kanallar tek listede.
+
+### Kumandayla kullanım
+- Bütün ekranlar kumandaya göre baştan düzenlendi; liste ve sayfalar kayarak ilerler.
+- OK tuşunu basılı tutunca kartın menüsü açılır (ör. son izlenenlerden kaldırma, kategori gizleme ve sıralama).
+- **Telefondan yazma:** ekrandaki kare kodu okut, adresi ve parolayı telefondan yaz.
+
+### Ayarlar
+- İki bölmeli yeni ayarlar ekranı.
+- Açılış ekranı (ana sayfa, canlı TV ya da son kanal), 12/24 saat biçimi, tampon süresi, yayın biçimi,
+  varsayılan ekran oranı, gizlenen kategoriler.
+
+### Hız ve düzeltmeler
+- Açılış kısaldı; ana sayfa afişleri açılış animasyonu biterken hazır olur.
+- Filmden canlı yayına ve tam ekrana geçişteki donma ve ses kalması düzeltildi.
+
+### In short (English)
+Two-step Back in Live TV, a channel list over the picture (OK), an info bar with the category's
+channels and playback buttons (Down), Left/Right channel switching inside the category, typing from a
+phone by QR code, a new settings screen, smooth scrolling and a faster start.
+
+## 1.1.18
+- Mac: uygulama içi güncelleme artık kurulumu tamamlıyor.
+
+## 1.1.17
+- HLS/MPEG-TS seçimi, özel tampon süresi, Android oynatıcı ve kod çözücü seçimi, "Kaydedildi" bildirimi.

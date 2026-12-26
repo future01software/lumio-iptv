@@ -23,10 +23,13 @@ This application is fully responsive and officially supports:
 - **macOS** (Electron, built with `build-mac.sh`)
 - **Windows** (Native Desktop app via Electron)
 - **Web Browsers** (Chrome, Safari, Edge)
+- **Samsung TV** (Tizen; in development, not available for download yet)
 
 A separate native iPhone app written in Swift/SwiftUI lives in [`ios-native/`](ios-native/) (see its README).
 
 Privacy policy: [desktop, Android and Expo iOS](https://future01software.github.io/lumio-iptv/privacy.html) · [native iPhone app](https://future01software.github.io/lumio-iptv/privacy-ios.html)
+
+**What's new / Yenilikler:** [CHANGELOG.md](CHANGELOG.md)
 
 ## Features
 - **M3U & Xtream Codes Support:** Add playlists via URL or Xtream credentials.
