@@ -20,6 +20,8 @@ export type Movie = {
   url: string;
   year?: string | null;
   rating?: string | null;
+  /** When the provider added it (Unix seconds). */
+  added?: number | null;
 };
 
 export type SeriesEpisode = {
@@ -36,6 +38,9 @@ export type Series = {
   name: string;
   logo?: string | null;
   group?: string | null;
+  rating?: string | null;
+  /** Last change at the provider (Unix seconds). */
+  added?: number | null;
   episodes: SeriesEpisode[];
 };
 

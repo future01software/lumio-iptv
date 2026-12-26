@@ -1,3 +1,7 @@
+import { IS_TIZEN } from "@/src/tv/is-tizen";
+import { HomeCardMenu } from "@/src/tv/HomeCardMenu";
+import { useHoldOk } from "@/src/tv/hold-ok";
+import { ratioBox, ratioFill } from "@/src/tv/aspect";
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { View, Text, StyleSheet, TouchableOpacity, ScrollView, Dimensions, Platform, Pressable, InteractionManager } from "react-native";
 import { FlashList } from "@shopify/flash-list";
@@ -18,6 +22,7 @@ import { PosterArt, FocusRing, CARD_GUTTER } from "@/src/components/PosterArt";
 import { colors, spacing, radius, font, screenBackground } from "@/src/theme/tokens";
 import { cleanChannelName, cleanIPTVName } from "@/src/utils/clean-name";
 import { filterMovies, filterSeries, looksAdult } from "@/src/utils/content-filter";
+import { useListPrefs } from "@/src/store/list-prefs-store";
 import { usePlayerSettings } from "@/src/store/player-settings-store";
 import { searchMovie, searchSeries, getImageUrl, type TMDBMovie, type TMDBSeries } from "@/src/utils/tmdb";
 import { ChannelAvatar } from "@/src/components/ChannelAvatar";
@@ -134,7 +139,7 @@ export default function Home() {
   const [lowerRowsMounted, setLowerRowsMounted] = useState(0);
   useEffect(() => {
     let timer: ReturnType<typeof setInterval> | null = null;
-    const task = InteractionManager.runAfterInteractions(() => {
+    const mountRows = () => {
       setLowerRowsMounted(1);
       timer = setInterval(() => {
         setLowerRowsMounted((n) => {
@@ -142,9 +147,21 @@ export default function Home() {
           return Math.min(n + 1, LOWER_ROW_COUNT);
         });
       }, 120);
-    });
+    };
+    // In a browser the page never counts as idle while the placeholders pulse, so the rows
+    // (and their posters) would not come at all on a Samsung TV. A timer always fires.
+    // There they also wait for the opening animation to start its exit: that part runs on the
+    // GPU, so drawing the rows meanwhile costs nothing, and the exit starts sooner.
+    let start: ReturnType<typeof setTimeout> | null = null;
+    const whenRevealing = () => {
+      if (IS_TIZEN && document.querySelector("#lumio-intro:not(.out)")) start = setTimeout(whenRevealing, 50);
+      else mountRows();
+    };
+    if (Platform.OS === "web") start = setTimeout(whenRevealing, 60);
+    const task = Platform.OS !== "web" ? InteractionManager.runAfterInteractions(mountRows) : null;
     return () => {
-      task.cancel();
+      if (start !== null) clearTimeout(start);
+      task?.cancel();
       if (timer) clearInterval(timer);
     };
   }, []);
@@ -161,8 +178,11 @@ export default function Home() {
 
   const blocked = useMemo(() => activeProfile?.blockedKeywords || [], [activeProfile?.blockedKeywords]);
   const hideAdult = usePlayerSettings((s) => s.hideAdult);
-  const safeMovies = useMemo(() => filterMovies(playlist?.movies || [], blocked), [playlist, blocked]);
-  const safeSeries = useMemo(() => filterSeries(playlist?.series || [], blocked), [playlist, blocked]);
+  const listPrefs = useListPrefs();
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const safeMovies = useMemo(() => filterMovies(playlist?.movies || [], blocked), [playlist, blocked, listPrefs.hiddenGroups.movie]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const safeSeries = useMemo(() => filterSeries(playlist?.series || [], blocked), [playlist, blocked, listPrefs.hiddenGroups.series]);
 
   // Small rotating set of hero slides (Nuvio-style auto-advancing banner) instead of a
   // single static pick. Picked once per playlist load so it doesn't reshuffle on every render.
@@ -198,12 +218,31 @@ export default function Home() {
     () => (hideAdult ? continueWatchingAll.filter((e) => !looksAdult(e.name, (e as any).group)) : continueWatchingAll),
     [continueWatchingAll, hideAdult],
   );
+  // Samsung TV: history and favourites from a previous source can't be played any more.
+  // They stay saved and return with that source. Null until its movies and series load.
+  const knownIds = useMemo(() => {
+    if (!IS_TIZEN || !playlist || !(playlist.movies.length || playlist.series.length)) return null;
+    return new Set([...playlist.channels, ...playlist.movies, ...playlist.series].map((i) => String(i.id)));
+  }, [playlist]);
   const missingKey = missingSeries.join(",");
   useEffect(() => {
     missingSeries.forEach((sid) => loadEpisodes(sid));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [missingKey, loadEpisodes]);
-  const favoriteList = Object.values(favorites).slice(0, 10);
+  const favoriteList = useMemo(
+    () => Object.values(favorites).filter((f) => !knownIds || knownIds.has(String(f.item_id))).slice(0, 10),
+    [favorites, knownIds],
+  );
+
+  const resumable = useMemo(
+    () => (knownIds
+      ? continueWatching.filter((e) => knownIds.has(String(e.item_id)) || knownIds.has(String((e as any).series_id)))
+      : continueWatching),
+    [continueWatching, knownIds],
+  );
+
+  // Samsung TV: switch tabs like the side menu does; push would stack a second main screen.
+  const openTab = (path: "/(tabs)/movies" | "/(tabs)/series") => (IS_TIZEN ? router.replace(path) : router.push(path));
 
   const scrollRef = useRef<ScrollView>(null);
   const contentRef = useRef<View>(null);
@@ -211,6 +250,14 @@ export default function Home() {
     () => ({ contentRef, scrollTo: (y) => scrollRef.current?.scrollTo({ y, animated: true }) }),
     [],
   );
+
+  // Kept the same between renders, so that a change in one row doesn't redraw the others.
+  const POSTER_W = isTVStyle ? width * 0.14 : Math.min(width * 0.32, 160);
+  const renderContinue = useCallback(({ item }: any) => <ContinueWatchingCard item={item} router={router} accentColor={accentColor} POSTER_W={POSTER_W} />, [router, accentColor, POSTER_W]);
+  const renderChannel = useCallback(({ item }: any) => <ChannelMini channel={item} epg={epgByChannel[item.epg_channel_id || ""]} router={router} />, [router, epgByChannel]);
+  const renderMovie = useCallback(({ item }: any) => <HomePosterCard item={item} router={router} POSTER_W={POSTER_W} />, [router, POSTER_W]);
+  const renderSeries = useCallback(({ item }: any) => <HomePosterCard item={item} router={router} POSTER_W={POSTER_W} isSeries={true} />, [router, POSTER_W]);
+  const renderFavorite = useCallback(({ item }: any) => <HomePosterCard item={item} router={router} POSTER_W={POSTER_W} isFavorite={true} />, [router, POSTER_W]);
 
   if (!playlist) {
     return (
@@ -230,8 +277,6 @@ export default function Home() {
     );
   }
 
-  const POSTER_W = isTVStyle ? width * 0.14 : Math.min(width * 0.32, 160);
-
   return (
     <FocusMemoryScope screenKey="home">
     <HomeScrollContext.Provider value={isTVStyle ? homeScroll : null}>
@@ -241,57 +286,24 @@ export default function Home() {
         <HeroCarousel slides={heroSlides} replayToken={replayToken} />
 
         <View style={isTVStyle ? { marginTop: -80, zIndex: 10 } : {}}>
-          {continueWatching.length > 0 && (
-          <Section title={t("home.continue")} testID="section-continue" delay={0} replayToken={replayToken}>
-            <FlashList
-              data={continueWatching}
-              keyExtractor={(i) => i.item_id}
-              horizontal
-              // @ts-ignore
-              estimatedItemSize={200}
-              showsHorizontalScrollIndicator={false}
-              contentContainerStyle={styles.rowContent}
-              renderItem={({ item }) => (
-                <ContinueWatchingCard item={item} router={router} accentColor={accentColor} POSTER_W={POSTER_W} />
-              )}
-            />
+          {resumable.length > 0 && (
+          <Section title={t("home.continue")} hint testID="section-continue" delay={0} replayToken={replayToken}>
+            <CardRow data={resumable} idKey="item_id" renderItem={renderContinue} />
           </Section>
         )}
 
         {recentChannelObjs.length > 0 && (
-          <Section title={t("home.recent_channels")} testID="section-recent-channels" delay={70} replayToken={replayToken}>
-            <FlashList
-              data={recentChannelObjs}
-              keyExtractor={(i) => i.id}
-              horizontal
-              // @ts-ignore
-              estimatedItemSize={200}
-              showsHorizontalScrollIndicator={false}
-              contentContainerStyle={styles.rowContent}
-              renderItem={({ item }) => (
-                <ChannelMini channel={item} epg={epgByChannel[item.epg_channel_id || ""]} router={router} />
-              )}
-            />
+          <Section title={t("home.recent_channels")} hint testID="section-recent-channels" delay={70} replayToken={replayToken}>
+            <CardRow data={recentChannelObjs} idKey="id" renderItem={renderChannel} />
           </Section>
         )}
 
         {lowerRowsMounted < 1 ? (
           <SkeletonSection itemWidth={POSTER_W} />
         ) : (
-        <Section title={t("home.trending_movies")} onMore={() => router.push("/(tabs)/movies")} testID="section-trending-movies" delay={0} replayToken={replayToken}>
+        <Section title={t("home.trending_movies")} onMore={() => openTab("/(tabs)/movies")} testID="section-trending-movies" delay={0} replayToken={replayToken}>
           {trendingMovies.length > 0 ? (
-            <FlashList
-              data={trendingMovies}
-              keyExtractor={(i) => i.id}
-              horizontal
-              // @ts-ignore
-              estimatedItemSize={200}
-              showsHorizontalScrollIndicator={false}
-              contentContainerStyle={styles.rowContent}
-              renderItem={({ item }) => (
-                <HomePosterCard item={item} router={router} POSTER_W={POSTER_W} />
-              )}
-            />
+            <CardRow data={trendingMovies} idKey="id" renderItem={renderMovie} />
           ) : vodsLoading ? (
             <SkeletonRow itemWidth={POSTER_W} />
           ) : (
@@ -305,20 +317,9 @@ export default function Home() {
         {lowerRowsMounted < 2 ? (
           <SkeletonSection itemWidth={POSTER_W} />
         ) : (
-        <Section title={t("home.popular_series")} onMore={() => router.push("/(tabs)/series")} testID="section-popular-series" delay={90} replayToken={replayToken}>
+        <Section title={t("home.popular_series")} onMore={() => openTab("/(tabs)/series")} testID="section-popular-series" delay={90} replayToken={replayToken}>
           {trendingSeries.length > 0 ? (
-            <FlashList
-              data={trendingSeries}
-              keyExtractor={(i) => i.id}
-              horizontal
-              // @ts-ignore
-              estimatedItemSize={200}
-              showsHorizontalScrollIndicator={false}
-              contentContainerStyle={styles.rowContent}
-              renderItem={({ item }) => (
-                <HomePosterCard item={item} router={router} POSTER_W={POSTER_W} isSeries={true} />
-              )}
-            />
+            <CardRow data={trendingSeries} idKey="id" renderItem={renderSeries} />
           ) : vodsLoading ? (
             <SkeletonRow itemWidth={POSTER_W} />
           ) : (
@@ -331,18 +332,7 @@ export default function Home() {
 
         {lowerRowsMounted >= 3 && favoriteList.length > 0 && (
           <Section title={t("home.favorites")} onMore={() => router.push("/favorites")} testID="section-favorites" delay={180} replayToken={replayToken}>
-            <FlashList
-              data={favoriteList}
-              keyExtractor={(i) => i.item_id}
-              horizontal
-              // @ts-ignore
-              estimatedItemSize={200}
-              showsHorizontalScrollIndicator={false}
-              contentContainerStyle={styles.rowContent}
-              renderItem={({ item }) => (
-                <HomePosterCard item={item} router={router} POSTER_W={POSTER_W} isFavorite={true} />
-              )}
-            />
+            <CardRow data={favoriteList} idKey="item_id" renderItem={renderFavorite} />
           </Section>
         )}
         </View>
@@ -354,11 +344,27 @@ export default function Home() {
   );
 }
 
+/** One horizontal row of cards; redrawn only when its own data changes. */
+const CardRow = React.memo(function CardRow({ data, idKey, renderItem }: { data: any[]; idKey: string; renderItem: (i: any) => React.ReactElement }) {
+  return (
+    <FlashList
+      data={data}
+      keyExtractor={(i) => i[idKey]}
+      horizontal
+      // @ts-ignore
+      estimatedItemSize={200}
+      showsHorizontalScrollIndicator={false}
+      contentContainerStyle={styles.rowContent}
+      renderItem={renderItem}
+    />
+  );
+});
+
 // The auto-rotating banner is its own component so that a slide change (every 8s,
 // plus its TMDB lookup) only re-renders the banner. It used to live in Home, where
 // each rotation re-rendered every poster row - ~180 card renders every 8 seconds,
 // which showed up as a periodic freeze on low-end TV boxes.
-function HeroCarousel({ slides: heroSlides, replayToken }: { slides: (Movie | Series)[]; replayToken: number }) {
+const HeroCarousel = React.memo(function HeroCarousel({ slides: heroSlides, replayToken }: { slides: (Movie | Series)[]; replayToken: number }) {
   const router = useRouter();
   const tmdbApiKey = useIPTV((s) => s.tmdbApiKey);
   const activeProfile = useProfiles((s) => s.active());
@@ -451,7 +457,7 @@ function HeroCarousel({ slides: heroSlides, replayToken }: { slides: (Movie | Se
   const heroPosterUri = getImageUrl(heroTmdb?.poster_path || null) || hero?.logo || undefined;
 
   return (
-    <MaybeAnimatedView style={[styles.hero, { height: hero ? (isTVStyle ? 600 : width * 1.1) : (isTVStyle ? 120 : 120) }, !LOW_END && heroAnimatedStyle]}>
+    <MaybeAnimatedView {...(IS_TIZEN ? ({ dataSet: { tvsection: "top" } } as any) : null)} style={[styles.hero, { height: hero ? (isTVStyle ? 600 : width * 1.1) : (isTVStyle ? 120 : 120) }, !LOW_END && heroAnimatedStyle]}>
       {hero ? (
         <>
           {/* Prefer a real TMDB backdrop (wide, made for this) - only light-dim it.
@@ -574,20 +580,20 @@ function HeroCarousel({ slides: heroSlides, replayToken }: { slides: (Movie | Se
     </MaybeAnimatedView>
 
   );
-}
+});
 
 // Stand-in for a row that hasn't mounted yet: same height as the real thing, so
 // the page doesn't jump when the row swaps in.
-function SkeletonSection({ itemWidth }: { itemWidth: number }) {
+const SkeletonSection = React.memo(function SkeletonSection({ itemWidth }: { itemWidth: number }) {
   return (
     <View style={styles.skeletonSection}>
       <View style={styles.skeletonTitle} />
       <SkeletonRow itemWidth={itemWidth} />
     </View>
   );
-}
+});
 
-function Section({ title, children, onMore, testID, delay = 0, replayToken }: { title: string; children: React.ReactNode; onMore?: () => void; testID?: string; delay?: number; replayToken?: number }) {
+function Section({ title, hint, children, onMore, testID, delay = 0, replayToken }: { title: string; /** Samsung TV: the cards have a menu. */ hint?: boolean; children: React.ReactNode; onMore?: () => void; testID?: string; delay?: number; replayToken?: number }) {
   const { t } = useI18n();
   const { accentColor } = useTheme();
   const { isTV } = useResponsive();
@@ -604,16 +610,19 @@ function Section({ title, children, onMore, testID, delay = 0, replayToken }: { 
   const animatedStyle = useAnimatedStyle(() => ({ opacity: opacity.value, transform: [{ translateY: translateY.value }] }));
   const homeScroll = useContext(HomeScrollContext);
   const sectionRef = useRef<View>(null);
+  // Not used on Samsung TV: spatial-nav.ts places the row there, and two scrollers made the
+  // page jump on every step.
   const reveal = useCallback(() => {
     const content = homeScroll?.contentRef.current;
     if (!homeScroll || !content || !sectionRef.current) return;
     sectionRef.current.measureLayout(content as any, (_x, y) => homeScroll.scrollTo(Math.max(0, y - 24)), () => {});
   }, [homeScroll]);
   return (
-    <RevealRowContext.Provider value={homeScroll ? reveal : null}>
-    <MaybeAnimatedView ref={sectionRef as any} style={[styles.section, !LOW_END && animatedStyle]} testID={testID}>
+    <RevealRowContext.Provider value={homeScroll && !IS_TIZEN ? reveal : null}>
+    <MaybeAnimatedView ref={sectionRef as any} {...(IS_TIZEN ? ({ dataSet: { tvsection: "row" } } as any) : null)} style={[styles.section, !LOW_END && animatedStyle]} testID={testID}>
       <View style={styles.sectionHeader}>
         <Text style={styles.sectionTitle}>{title}</Text>
+        {hint && IS_TIZEN && <Text style={{ color: "#9CA3AF", fontSize: 16 }}>Kaldırmak için OK&apos;a basılı tut</Text>}
         {onMore && (
           <TouchableOpacity onPress={onMore}>
             <Text style={[styles.sectionMore, { color: accentColor }]}>{t("home.see_all")}</Text>
@@ -644,14 +653,17 @@ const ContinueWatchingCard = React.memo(function ContinueWatchingCard({ item, ro
   const remainingLabel = formatRemaining(item.position || 0, item.duration || 0);
   const hasProgress = item.duration > 0 && item.position > 0;
   const removeHistory = useIPTV((s) => s.removeHistory);
+  const [menu, setMenu] = useState(false);
+  const holdRef = useHoldOk(() => setMenu(true));
   const [hovered, setHovered] = useState(false);
   return (
     <View
+      ref={holdRef}
       style={[styles.posterCard, { width: POSTER_W, paddingHorizontal: CARD_GUTTER }]}
       {...hoverProps(setHovered)}
     >
       <CardPressable
-        onLongPress={() => removeHistory(item.item_id)}
+        onLongPress={IS_TIZEN ? undefined : () => removeHistory(item.item_id)}
         hasTVPreferredFocus={hasTVPreferredFocus}
         onFocus={handleFocus}
         onBlur={handleBlur}
@@ -673,9 +685,9 @@ const ContinueWatchingCard = React.memo(function ContinueWatchingCard({ item, ro
         }
         testID={`continue-card-${item.item_id}`}
         focusable={true}
-        style={[{ width: "100%", aspectRatio: 16/9 }, animatedStyle]}
+        style={[{ width: "100%", ...ratioBox(16 / 9) }, animatedStyle]}
       >
-        <PosterArt uri={item.logo} title={cleanIPTVName(item.name)} contentFit="cover" recyclingKey={item.item_id} />
+        <PosterArt style={ratioFill} uri={item.logo} title={cleanIPTVName(item.name)} contentFit="cover" recyclingKey={item.item_id} />
         {item.nextUp && (
           <View style={[styles.nextUpBadge, { backgroundColor: accentColor }]}>
             <Ionicons name="play-skip-forward" size={11} color="#fff" />
@@ -697,9 +709,10 @@ const ContinueWatchingCard = React.memo(function ContinueWatchingCard({ item, ro
             />
           </View>
         )}
-        <FocusRing visible={focused} />
+        <FocusRing visible={focused && !IS_TIZEN} />
       </CardPressable>
-      {(hovered || focused) && (
+      {menu && <HomeCardMenu kind="history" id={item.item_id} name={cleanIPTVName(item.name)} series={!!item.series_id} onClose={() => setMenu(false)} />}
+      {(hovered || focused) && !IS_TIZEN && (
         <RemoveButton onPress={() => removeHistory(item.item_id)} testID={`continue-remove-${item.item_id}`} />
       )}
       <Text style={[styles.posterTitle, styles.cardTitle, focused && styles.cardTitleFocused]} numberOfLines={1}>{cleanIPTVName(item.name)}</Text>
@@ -753,10 +766,10 @@ const HomePosterCard = React.memo(function HomePosterCard({ item, router, POSTER
             router.push({ pathname: "/movie/[id]", params: { id: item.id } });
           }
         }}
-        style={[{ width: "100%", aspectRatio: 2/3 }, animatedStyle]}
+        style={[{ width: "100%", ...ratioBox(2 / 3) }, animatedStyle]}
         focusable={true}
       >
-        <PosterArt
+        <PosterArt style={ratioFill}
           uri={item.logo}
           title={item.kind === "live" ? cleanChannelName(item.name) : cleanIPTVName(item.name)}
           recyclingKey={item.id || item.item_id}
@@ -773,14 +786,16 @@ const ChannelMini = React.memo(function ChannelMini({ channel, epg, router }: { 
   const { accentColor } = useTheme();
   const pushRecent = useIPTV((s) => s.pushRecent);
   const removeRecent = useIPTV((s) => s.removeRecent);
+  const [menu, setMenu] = useState(false);
+  const holdRef = useHoldOk(() => setMenu(true));
   const [hovered, setHovered] = useState(false);
   const { current } = currentEPG(epg);
   const { focused, animatedStyle, handleFocus, handleBlur, handlePressIn, handlePressOut, hasTVPreferredFocus } =
     useFocusScale(1.06, `recent:${channel.id}`);
   return (
-    <View {...hoverProps(setHovered)}>
+    <View ref={holdRef} {...hoverProps(setHovered)}>
     <CardPressable
-      onLongPress={() => removeRecent(channel.id)}
+      onLongPress={IS_TIZEN ? undefined : () => removeRecent(channel.id)}
       hasTVPreferredFocus={hasTVPreferredFocus}
       onFocus={handleFocus}
       onBlur={handleBlur}
@@ -811,7 +826,8 @@ const ChannelMini = React.memo(function ChannelMini({ channel, epg, router }: { 
       <Text style={styles.channelName} numberOfLines={1}>{cleanChannelName(channel.name)}</Text>
       <Text style={styles.channelEpg} numberOfLines={1}>{current?.title || "Yayın akışı yok"}</Text>
     </CardPressable>
-    {(hovered || focused) && <RemoveButton onPress={() => removeRecent(channel.id)} testID={`recent-remove-${channel.id}`} />}
+    {menu && <HomeCardMenu kind="recent" id={channel.id} name={cleanChannelName(channel.name)} onClose={() => setMenu(false)} />}
+    {(hovered || focused) && !IS_TIZEN && <RemoveButton onPress={() => removeRecent(channel.id)} testID={`recent-remove-${channel.id}`} />}
     </View>
   );
 });

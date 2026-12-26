@@ -1,3 +1,13 @@
+import { clockText } from "@/src/utils/clock";
+import { CategoryMenu, ChannelMenu } from "@/src/tv/list-menus";
+import { arrangeGroups, useListPrefs } from "@/src/store/list-prefs-store";
+import { TV_GUIDE_PAD, TvGuide } from "@/src/tv/TvGuide";
+import { useLiveReturn } from "@/src/tv/live-return";
+import { useLiveWide } from "@/src/tv/live-wide";
+import { TvCategories, tvSide } from "@/src/tv/TvLists";
+import { useDeferredMount } from "@/src/tv/use-deferred-mount";
+import { IS_TIZEN } from "@/src/tv/is-tizen";
+import { tvToast } from "@/src/tv/setup";
 import React, { useMemo, useState, useEffect, useDeferredValue, useRef, useCallback } from "react";
 import { LOW_END } from "@/src/utils/perf";
 import { View, Text, StyleSheet, Pressable, ScrollView, TextInput, TouchableOpacity, Platform, FlatList, useWindowDimensions } from "react-native";
@@ -34,14 +44,16 @@ const FAVS = "favs";
 const PIXELS_PER_MINUTE = 6;
 // TV boxes draw the guide with a weak CPU: every programme block is a view, so keep the
 // window to the hours anyone browses from the couch (1h back, 5h ahead).
-const IS_NATIVE = Platform.OS !== "web";
+// The Samsung TV build is a web page, but behaves like the other TVs here.
+const IS_NATIVE = Platform.OS !== "web" || IS_TIZEN;
 const HOURS_BACK = IS_NATIVE ? 1 : 2;
 const HOURS_TO_SHOW = IS_NATIVE ? 6 : 24;
 const TOTAL_WIDTH = HOURS_TO_SHOW * 60 * PIXELS_PER_MINUTE;
 // On TV the preview stream starts only once the selection settles: decoding video is the
 // heaviest thing a cheap box does, so zapping through the list shouldn't open each channel.
 // Light mode waits longer so scrolling the channel list never starts a decode.
-const PREVIEW_DELAY_MS = IS_NATIVE ? (LOW_END ? 2500 : 1000) : 0;
+// On a Samsung TV only OK starts a preview, never moving through the list.
+const PREVIEW_DELAY_MS = IS_TIZEN ? 250 : IS_NATIVE ? (LOW_END ? 2500 : 1000) : 0;
 
 const HOUR_STEP_PX = 3 * 60 * PIXELS_PER_MINUTE;
 
@@ -81,11 +93,20 @@ export default function LiveTVDesktop() {
   const [search, setSearch] = useState("");
   const deferredSearch = useDeferredValue(search);
   // Remembered across launches (Settings > Live TV shows the same switch).
-  const hideNoGuide = usePlayerSettings((s) => s.hideNoGuide);
+  // Without any guide data the switch would hide every channel, so then it does nothing.
+  const hasGuide = useIPTV((s) => Object.values(s.epgByChannel).some((l) => l.length > 0));
+  const hideNoGuide = usePlayerSettings((s) => s.hideNoGuide) && hasGuide;
   const liveFormat = usePlayerSettings((s) => s.liveFormat);
+  usePlayerSettings((s) => s.clock24); // redraw the times when the format changes
   const setHideNoGuideSetting = usePlayerSettings((s) => s.setHideNoGuide);
   const setHideNoGuide = (fn: (v: boolean) => boolean) => setHideNoGuideSetting(fn(hideNoGuide));
   const [streamStats, setStreamStats] = useState<StreamStats | null>(null);
+  // Every update re-renders both lists. A Samsung TV can't afford that every 2 s, so there it
+  // only changes with the channel (and the live buffer figure is left out).
+  const onPreviewStats = useCallback((s: StreamStats | null) => {
+    if (!IS_TIZEN) return setStreamStats(s);
+    setStreamStats((prev) => (prev && s && prev.height === s.height && prev.codec === s.codec ? prev : s));
+  }, []);
   const activeProfile = useProfiles((s) => s.active());
   const blocked = useMemo(() => activeProfile?.blockedKeywords || [], [activeProfile?.blockedKeywords]);
   const { t } = useI18n();
@@ -94,7 +115,7 @@ export default function LiveTVDesktop() {
   // Small windows (laptops, half-screen): shrink the preview so the info panel keeps
   // room, and drop the toolbar's long labels instead of letting buttons overlap.
   const { width: winW } = useWindowDimensions();
-  const contentW = winW - 72 - 220; // nav rail + groups sidebar
+  const contentW = IS_TIZEN ? window.innerWidth : winW - 72 - 220; // nav rail + groups sidebar
   const compact = contentW < 1000;
   const previewH = Math.round(Math.min(320, Math.max(180, (contentW * 0.5 * 9) / 16)));
   const channelColW = compact ? 210 : 260;
@@ -103,7 +124,12 @@ export default function LiveTVDesktop() {
     () => sortLiveGroups(playlist?.groups.live || [], playlist?.channels || []),
     [playlist]
   );
-  const groups = useMemo(() => [ALL, FAVS, ...sortedLiveGroups], [sortedLiveGroups]);
+  const prefs = useListPrefs();
+  const [menuFor, setMenuFor] = useState<string | null>(null);
+  const [channelMenu, setChannelMenu] = useState<Channel | null>(null);
+  // `prefs` is what arrangeGroups and the filter read.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const groups = useMemo(() => [ALL, FAVS, ...arrangeGroups("live", sortedLiveGroups)], [sortedLiveGroups, prefs]);
 
   const channels: Channel[] = useMemo(() => {
     if (!playlist) return [];
@@ -119,7 +145,8 @@ export default function LiveTVDesktop() {
     }
     if (hideNoGuide) list = list.filter((c) => (epgByChannel[c.epg_channel_id || ""] || []).length > 0);
     return list;
-  }, [playlist, activeGroup, favorites, deferredSearch, blocked, hideNoGuide, epgByChannel]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [playlist, activeGroup, favorites, deferredSearch, blocked, hideNoGuide, epgByChannel, prefs]);
 
   const [previewChannel, setPreviewChannel] = useState<Channel | null>(null);
   // The channel actually streaming in the preview (lags previewChannel on TV, see PREVIEW_DELAY_MS).
@@ -142,12 +169,42 @@ export default function LiveTVDesktop() {
     if (isFocused) setLeaving(false);
   }, [isFocused]);
   const previewActive = isFocused && !leaving;
+  // Samsung TV: back from a channel. Its stream goes on in the preview, with sound, and the
+  // guide opens on it. Set while rendering, so that no other channel is started first.
+  const box = useRef<any>(null);
+  const handOver = useRef<(() => boolean) | null>(null);
+  const [sound, setSound] = useState(false);
+  const playerMuted = usePlayerSettings((s) => s.muted);
+  const back = useLiveReturn();
+  const [visit, setVisit] = useState(0);
+  if (back.visit !== visit) {
+    setVisit(back.visit);
+    const ch = playlist?.channels.find((c) => c.id === back.id);
+    if (ch) {
+      setPreviewChannel(ch);
+      setStreamChannel(ch);
+      setSound(true);
+      if (!channels.some((c) => c.id === ch.id)) {
+        setSearch("");
+        setActiveGroup(ch.group && groups.includes(ch.group) ? ch.group : ALL);
+      }
+    }
+  }
+  useEffect(() => {
+    if (!isFocused && !leaving) setSound(false);
+  }, [isFocused, leaving]);
+  useLiveWide(isFocused, box, visit);
 
   const openFullscreen = (ch: Channel) => {
     pushRecent(ch.id);
     const go = () =>
-      router.push({ pathname: "/player", params: { url: ch.url, title: ch.name, kind: "live", itemId: ch.id, logo: ch.logo || "" } });
-    if (Platform.OS === "web") return go();
+      router.push({ pathname: "/player", params: { url: ch.url, title: ch.name, kind: "live", itemId: ch.id, logo: ch.logo || "", ...(IS_TIZEN ? { group: activeGroup } : null) } });
+    if (!IS_NATIVE) return go();
+    // Already playing: the same video grows to the full screen.
+    if (IS_TIZEN && streamChannel?.id === ch.id && handOver.current?.()) {
+      setLeaving(true);
+      return go();
+    }
     setLeaving(true); // unmount the preview (releases its connection) first
     setTimeout(go, 300);
   };
@@ -155,11 +212,17 @@ export default function LiveTVDesktop() {
   // TV remote: first press previews a channel, pressing it again goes full screen
   // (the desktop equivalent of click-to-preview + clicking the preview).
   const onChannelPress = (item: Channel) => {
-    if (Platform.OS !== "web" && previewChannel?.id === item.id) openFullscreen(item);
-    else setPreviewChannel(item);
+    if (IS_NATIVE && previewChannel?.id === item.id) openFullscreen(item);
+    else {
+      setPreviewChannel(item);
+      if (IS_TIZEN) setSound(true);
+    }
   };
 
   useEffect(() => {
+    // Samsung TV: the category follows the cursor. Keep the running preview meanwhile; the
+    // account allows one connection and reconnecting on every step would block it.
+    if (IS_TIZEN && previewChannel) return;
     if (channels.length > 0 && (!previewChannel || !channels.find(c => c.id === previewChannel.id))) {
       setPreviewChannel(channels[0]);
     }
@@ -200,7 +263,7 @@ export default function LiveTVDesktop() {
   // --- Connection prewarm: open the socket to the stream before the user clicks it ---
   const prewarmed = useRef<Set<string>>(new Set());
   const prewarmChannel = (item: Channel) => {
-    if (Platform.OS !== "web" || prewarmed.current.has(item.id)) return;
+    if (IS_NATIVE || prewarmed.current.has(item.id)) return;
     prewarmed.current.add(item.id);
     // Only the connection is wanted: drop the body as soon as headers arrive. A live .ts
     // URL never ends, so an unread response kept downloading in the background for good.
@@ -326,6 +389,7 @@ export default function LiveTVDesktop() {
   // (135k DOM nodes), re-rendered on each tick. That froze the app for seconds at a time
   // and starved the player's buffer. Give the lists no rows while hidden and put the
   // scroll position back when the screen returns.
+  const listsReady = useDeferredMount();
   const guideData = isFocused ? channels : NO_CHANNELS;
   useEffect(() => {
     if (!isFocused) return;
@@ -337,42 +401,73 @@ export default function LiveTVDesktop() {
     return () => clearTimeout(t);
   }, [isFocused, scrollGridTo]);
 
+  const rowExtra = useMemo(() => ({ previewChannel, favorites, accentColor }), [previewChannel, favorites, accentColor]);
+  // Always the latest handlers behind one stable object, so rows don't re-render for them.
+  const rowActions = useRef({ press: onChannelPress, hover: prewarmChannel, favorite: toggleFavorite });
+  rowActions.current = { press: onChannelPress, hover: prewarmChannel, favorite: toggleFavorite };
+
   const previewEpg = previewChannel ? (epgByChannel[previewChannel.epg_channel_id || ""] || []) : [];
   const previewCurrentProg = previewEpg.find((p: any) => new Date(p.start).getTime() <= now && new Date(p.stop).getTime() > now);
   const previewNextProg = previewEpg.find((p: any) => new Date(p.start).getTime() > now);
 
-  const fmtTime = (ts: number | string) => {
-    try {
-      return new Date(ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-    } catch { return ""; }
-  };
+  const fmtTime = clockText;
 
   const getDurationMin = (start: string, stop: string) => {
     return Math.max(1, (new Date(stop).getTime() - new Date(start).getTime()) / 60000);
   };
 
   return (
-    <View style={styles.container}>
+    <View ref={box} style={styles.container} {...(IS_TIZEN ? ({ dataSet: { tvlive: "1" } } as any) : null)}>
       {/* EXTREME LEFT SIDEBAR: GROUPS */}
-      <View style={styles.sidebar}>
-        <View style={styles.searchBox}>
+      <View style={[styles.sidebar, IS_TIZEN && tvSide.column]} {...({ dataSet: { tvside: "1" } } as any)}>
+        {IS_TIZEN && <Text style={tvSide.title}>{t("tab.live")}</Text>}
+        <View style={[styles.searchBox, IS_TIZEN && tvSide.search]}>
           <Ionicons name="search" size={16} color={colors.textMuted} />
           <TextInput
             placeholder={t("live.search")}
             placeholderTextColor={colors.textMuted}
             value={search}
             onChangeText={setSearch}
-            style={styles.searchInput}
+            style={[styles.searchInput, IS_TIZEN && tvSide.searchText]}
           />
         </View>
         <FocusPressable
           onPress={() => router.push("/multiview")}
-          style={({ focused }: any) => [styles.multiViewBtn, focused && { borderColor: accentColor, backgroundColor: "rgba(255,255,255,0.1)" }]}
+          style={({ focused }: any) => [styles.multiViewBtn, IS_TIZEN && tvSide.search, focused && { borderColor: accentColor, backgroundColor: "rgba(255,255,255,0.1)" }]}
           testID="live-multiview"
         >
           <Ionicons name="grid-outline" size={16} color="#fff" />
-          <Text style={styles.multiViewText}>Çoklu Ekran</Text>
+          <Text style={[styles.multiViewText, IS_TIZEN && tvSide.searchText]}>Çoklu Ekran</Text>
         </FocusPressable>
+        {menuFor && (
+          <CategoryMenu
+            kind="live"
+            name={menuFor}
+            names={sortedLiveGroups}
+            label={prettyGroup(menuFor)}
+            onHidden={() => setActiveGroup(groups[groups.indexOf(menuFor) + 1] ?? groups[groups.indexOf(menuFor) - 1] ?? ALL)}
+            onClose={() => setMenuFor(null)}
+          />
+        )}
+        {channelMenu && (
+          <ChannelMenu
+            channel={channelMenu}
+            label={cleanChannelName(channelMenu.name)}
+            favorite={!!favorites[channelMenu.id]}
+            onFavorite={() => toggleFavorite({ item_id: channelMenu.id, kind: "live", name: channelMenu.name, logo: channelMenu.logo, url: channelMenu.url })}
+            onClose={() => setChannelMenu(null)}
+          />
+        )}
+        {IS_TIZEN ? (
+          <TvCategories
+            items={groups}
+            active={activeGroup}
+            label={(g) => (g === ALL ? t("live.all") : g === FAVS ? t("live.favorites") : prettyGroup(g))}
+            accentColor={accentColor}
+            onSelect={setActiveGroup}
+            onHold={(g) => g !== ALL && g !== FAVS && setMenuFor(g)}
+          />
+        ) : (
         <FlatList
           data={groups}
           keyExtractor={(g) => g}
@@ -395,14 +490,15 @@ export default function LiveTVDesktop() {
             );
           }}
         />
+        )}
       </View>
 
-      <View style={styles.content}>
+      <View style={[styles.content, IS_TIZEN && { flexGrow: 0, flexShrink: 0, flexBasis: "100vw" as any, paddingLeft: TV_GUIDE_PAD }]} {...(IS_TIZEN ? ({ dataSet: { tvwide: "1" } } as any) : null)}>
         {/* TOP: MINI PLAYER & INFO */}
         <View style={[styles.topArea, { height: previewH }]}>
           <View style={[styles.playerWrapper, { height: previewH }]}>
             {streamChannel && previewActive ? (
-              <MiniPlayer src={buildWebVideoUrl(withLiveFormat(streamChannel.url, liveFormat))} isPlaying={true} onStats={setStreamStats} />
+              <MiniPlayer src={buildWebVideoUrl(withLiveFormat(streamChannel.url, liveFormat))} isPlaying={true} muted={!sound || playerMuted} onStats={onPreviewStats} handOver={handOver} />
             ) : (
               <View style={styles.noPlayer}><Ionicons name="tv" size={48} color={colors.textMuted} /></View>
             )}
@@ -446,10 +542,12 @@ export default function LiveTVDesktop() {
                         {!!streamStats.codec && <Text style={styles.badge}>{streamStats.codec}</Text>}
                         {!!streamStats.fps && <Text style={styles.badge}>{streamStats.fps} fps</Text>}
                         {!!streamStats.kbps && <Text style={styles.badge}>{(streamStats.kbps / 1000).toFixed(1)} Mb/s</Text>}
+                        {!IS_TIZEN && (
                         <View style={styles.bufferBadge}>
                           <View style={[styles.bufferDot, { backgroundColor: streamStats.bufferSec >= 10 ? "#34C759" : streamStats.bufferSec >= 4 ? "#FFB020" : "#FF453A" }]} />
                           <Text style={styles.bufferText}>{t("stats.buffer")} {Math.round(streamStats.bufferSec)} sn</Text>
                         </View>
+                        )}
                       </View>
                     )}
                   </View>
@@ -535,7 +633,7 @@ export default function LiveTVDesktop() {
             <FocusPressable onPress={() => scrollGridTo(gridScrollX.current + HOUR_STEP_PX)} style={({ focused }: any) => [styles.navBtn, focused && { borderColor: accentColor }]} testID="epg-fwd">
               <Text style={styles.navBtnText}>{t("epg.fwd")}</Text>
             </FocusPressable>
-            <FocusPressable onPress={() => setHideNoGuide((v) => !v)} style={({ focused }: any) => [styles.navBtn, hideNoGuide && { backgroundColor: withAlpha(accentColor, 0.25), borderColor: accentColor }, focused && { borderColor: "#fff" }]} testID="epg-hide-empty" accessibilityLabel={t("epg.hide_empty")}>
+            <FocusPressable onPress={() => (hasGuide || !IS_TIZEN ? setHideNoGuide((v) => !v) : tvToast("Bu listede yayın akışı yok"))} style={({ focused }: any) => [styles.navBtn, hideNoGuide && { backgroundColor: withAlpha(accentColor, 0.25), borderColor: accentColor }, focused && { borderColor: "#fff" }]} testID="epg-hide-empty" accessibilityLabel={t("epg.hide_empty")}>
               <Ionicons name={hideNoGuide ? "eye-off" : "eye-off-outline"} size={14} color="#fff" />
               {!compact && <Text style={styles.navBtnText}>{t("epg.hide_empty")}</Text>}
             </FocusPressable>
@@ -543,6 +641,29 @@ export default function LiveTVDesktop() {
         </View>
 
         {/* BOTTOM: 2D EPG GRID */}
+        {IS_TIZEN ? (
+          listsReady && (
+            <TvGuide
+              channels={channels}
+              epg={epgByChannel}
+              favorites={favorites}
+              hasReminder={(ch, p) => !!reminders[reminderId(ch.id, p.start)]}
+              reminders={reminders}
+              selectedId={previewChannel?.id}
+              gridStart={gridStart}
+              hours={HOURS_TO_SHOW}
+              now={now}
+              accentColor={accentColor}
+              noSchedule={t("epg.no_schedule")}
+              heading={activeGroup === ALL ? t("live.all") : activeGroup === FAVS ? t("live.favorites") : prettyGroup(activeGroup)}
+              resetKey={`${activeGroup}|${deferredSearch}`}
+              onChannel={onChannelPress}
+              onHold={setChannelMenu}
+              onProgram={onProgramPress}
+              scroller={gridScrollRef}
+            />
+          )
+        ) : (
         <View style={styles.gridContainer}>
           {/* LEFT COLUMN: Channels */}
           <View style={[styles.gridLeftCol, { width: channelColW }]}>
@@ -553,35 +674,21 @@ export default function LiveTVDesktop() {
             <FlashList
               ref={leftListRef}
               data={guideData}
-              keyExtractor={(c) => c.id}
+              keyExtractor={(c: Channel) => c.id}
               showsVerticalScrollIndicator={false}
               scrollEventThrottle={16}
-              onScroll={(e) => syncScroll("left", e.nativeEvent.contentOffset.y)}
-              renderItem={({ item, index }) => {
-                const isSelected = previewChannel?.id === item.id;
-                return (
-                  <FocusPressable
-                    style={({ focused }: any) => [
-                      styles.channelCell,
-                      isSelected && { backgroundColor: "rgba(255,255,255,0.05)" },
-                      focused && { backgroundColor: "rgba(255,255,255,0.1)", borderLeftWidth: 3, borderLeftColor: accentColor },
-                    ]}
-                    onPress={() => onChannelPress(item)}
-                    // @ts-ignore - web-only hover event, used to prewarm the stream connection
-                    onHoverIn={() => prewarmChannel(item)}
-                  >
-                    <Text style={styles.chNum}>{item.number || index + 1}</Text>
-                    <View style={{ width: 32, height: 32, marginRight: 10, borderRadius: 4, overflow: "hidden" }}>
-                      <ChannelAvatar name={item.name} logo={item.logo} imageStyle={styles.chLogo} textStyle={{ fontSize: 12 }} />
-                    </View>
-                    <Text style={[styles.chNameText, isSelected && { color: accentColor }]} numberOfLines={1}>{cleanChannelName(item.name)}</Text>
-                    {item.catchup && <Ionicons name="time-outline" size={14} color={colors.textMuted} style={{ marginRight: 4 }} />}
-                    <Pressable onPress={() => toggleFavorite({ item_id: item.id, kind: "live", name: item.name, logo: item.logo, url: item.url })}>
-                      <Ionicons name={favorites[item.id] ? "heart" : "heart-outline"} size={16} color={favorites[item.id] ? colors.error : colors.textMuted} />
-                    </Pressable>
-                  </FocusPressable>
-                );
-              }}
+              onScroll={(e: any) => syncScroll("left", e.nativeEvent.contentOffset.y)}
+              extraData={rowExtra}
+              renderItem={({ item, index }: { item: Channel; index: number }) => (
+                <ChannelRow
+                  item={item}
+                  index={index}
+                  isSelected={previewChannel?.id === item.id}
+                  isFavorite={!!favorites[item.id]}
+                  accentColor={accentColor}
+                  actions={rowActions}
+                />
+              )}
             />
           </View>
 
@@ -601,7 +708,7 @@ export default function LiveTVDesktop() {
                 const d = new Date(gridStart + i * 3600000);
                 return (
                   <View key={i} style={[styles.timeSlot, { width: 60 * PIXELS_PER_MINUTE }]}>
-                    <Text style={styles.timeSlotText}>{d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</Text>
+                    <Text style={styles.timeSlotText}>{clockText(d)}</Text>
                   </View>
                 );
               })}
@@ -611,7 +718,7 @@ export default function LiveTVDesktop() {
             {currentTimeOffset > 0 && currentTimeOffset < TOTAL_WIDTH && (
               <>
                 <View style={[styles.currentTimeLine, { left: currentTimeOffset, backgroundColor: accentColor }]} pointerEvents="none" />
-                <View style={[styles.nowPill, { left: currentTimeOffset - 26, backgroundColor: accentColor }]} pointerEvents="none" testID="epg-now-pill">
+                <View style={[styles.nowPill, { left: currentTimeOffset - 28, backgroundColor: accentColor }]} pointerEvents="none" testID="epg-now-pill">
                   <Text style={styles.nowPillText}>{fmtClock(now)}</Text>
                 </View>
               </>
@@ -623,11 +730,11 @@ export default function LiveTVDesktop() {
             <FlashList
               ref={rightListRef}
               data={guideData}
-              keyExtractor={(c) => c.id}
+              keyExtractor={(c: Channel) => c.id}
               showsVerticalScrollIndicator={true}
               scrollEventThrottle={16}
-              onScroll={(e) => syncScroll("right", e.nativeEvent.contentOffset.y)}
-              renderItem={({ item }) => (
+              onScroll={(e: any) => syncScroll("right", e.nativeEvent.contentOffset.y)}
+              renderItem={({ item }: { item: Channel }) => (
                 <GuideRow
                   channel={item}
                   progs={epgByChannel[item.epg_channel_id || ""]}
@@ -645,18 +752,56 @@ export default function LiveTVDesktop() {
             </View>
           </ScrollView>
         </View>
+        )}
       </View>
     </View>
   );
 }
 
-function fmtClock(ts: number | string) {
-  try {
-    return new Date(ts).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
-  } catch {
-    return "";
-  }
-}
+const fmtClock = clockText;
+
+/**
+ * One channel in the left column. Memoized: the list calls renderItem for every visible row
+ * each time it scrolls or loads more, and redrawing them all made holding Down stutter on TVs.
+ */
+const ChannelRow = React.memo(function ChannelRow({
+  item,
+  index,
+  isSelected,
+  isFavorite,
+  accentColor,
+  actions,
+}: {
+  item: Channel;
+  index: number;
+  isSelected: boolean;
+  isFavorite: boolean;
+  accentColor: string;
+  actions: React.MutableRefObject<{ press: (c: Channel) => void; hover: (c: Channel) => void; favorite: (i: any) => void }>;
+}) {
+  return (
+    <FocusPressable
+      style={({ focused }: any) => [
+        styles.channelCell,
+        isSelected && { backgroundColor: "rgba(255,255,255,0.05)" },
+        focused && { backgroundColor: "rgba(255,255,255,0.1)", borderLeftWidth: 3, borderLeftColor: accentColor },
+      ]}
+      onPress={() => actions.current.press(item)}
+      // @ts-ignore - web-only hover event, used to prewarm the stream connection
+      onHoverIn={() => actions.current.hover(item)}
+    >
+      <Text style={styles.chNum}>{item.number || index + 1}</Text>
+      <View style={{ width: 32, height: 32, marginRight: 10, borderRadius: 4, overflow: "hidden" }}>
+        <ChannelAvatar name={item.name} logo={item.logo} imageStyle={styles.chLogo} textStyle={{ fontSize: 12 }} />
+      </View>
+      <Text style={[styles.chNameText, isSelected && { color: accentColor }]} numberOfLines={1}>{cleanChannelName(item.name)}</Text>
+      {item.catchup && <Ionicons name="time-outline" size={14} color={colors.textMuted} style={{ marginRight: 4 }} />}
+      <Pressable onPress={() => actions.current.favorite({ item_id: item.id, kind: "live", name: item.name, logo: item.logo, url: item.url })}>
+        <Ionicons name={isFavorite ? "heart" : "heart-outline"} size={16} color={isFavorite ? colors.error : colors.textMuted} />
+      </Pressable>
+    </FocusPressable>
+  );
+});
 
 /**
  * One channel's row of the guide. Memoized: on a TV box re-rendering every row's
@@ -685,6 +830,7 @@ const GuideRow = React.memo(function GuideRow({
   noScheduleLabel: string;
   viewLeft: number;
 }) {
+  usePlayerSettings((s) => s.clock24);
   const gridEnd = gridStart + HOURS_TO_SHOW * 3600000;
   const blocks = useMemo(() => {
     const out: { p: EPGProgram; s: number; e: number }[] = [];
@@ -749,7 +895,7 @@ const styles = StyleSheet.create({
   
   content: { flex: 1, flexDirection: "column" },
   topArea: { height: 320, flexDirection: "row", borderBottomWidth: 1, borderColor: colors.border, backgroundColor: colors.surface },
-  playerWrapper: { aspectRatio: 16 / 9, height: 320, backgroundColor: "#000", position: "relative" },
+  playerWrapper: { aspectRatio: 16 / 9, width: IS_TIZEN ? 569 : undefined, height: 320, backgroundColor: "#000", position: "relative" },
   noPlayer: { flex: 1, alignItems: "center", justifyContent: "center" },
   fullscreenIcon: { position: "absolute", bottom: 16, right: 16, backgroundColor: "rgba(0,0,0,0.5)", padding: 8, borderRadius: 20 },
   zapOverlay: { position: "absolute", top: 12, right: 12, backgroundColor: "rgba(0,0,0,0.75)", paddingHorizontal: 14, paddingVertical: 6, borderRadius: radius.md, zIndex: 30 },
@@ -790,7 +936,7 @@ const styles = StyleSheet.create({
   timeSlotText: { color: colors.textMuted, fontSize: 12, fontWeight: "600" },
   
   currentTimeLine: { position: "absolute", top: 40, bottom: 0, width: 2, zIndex: 20 },
-  nowPill: { position: "absolute", top: 9, width: 52, height: 22, borderRadius: 11, alignItems: "center", justifyContent: "center", zIndex: 21 },
+  nowPill: { position: "absolute", top: 9, width: 56, height: 22, borderRadius: 11, alignItems: "center", justifyContent: "center", zIndex: 21 },
   nowPillText: { color: "#fff", fontSize: 11, fontWeight: "800", fontVariant: ["tabular-nums"] },
   liveFill: { position: "absolute", left: 0, top: 0, bottom: 0 },
 

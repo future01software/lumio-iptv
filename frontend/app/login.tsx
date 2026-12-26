@@ -1,3 +1,7 @@
+import { IS_TIZEN } from "@/src/tv/is-tizen";
+import { usePhoneInput } from "@/src/tv/phone-input";
+import { PhoneInputModal } from "@/src/tv/PhoneInputModal";
+import { goHome } from "@/src/utils/go-home";
 import { useState, useRef, useEffect } from "react";
 import {
   View,
@@ -136,7 +140,7 @@ export default function Login() {
       m3u_url: DEMO_PLAYLIST.m3u_url,
       epg_url: DEMO_PLAYLIST.epg_url,
     });
-    if (ok) router.replace("/(tabs)");
+    if (ok) goHome(router);
   }
 
   async function submit() {
@@ -154,13 +158,47 @@ export default function Login() {
     if (ok) {
       // Başarılı girişte hesabı otomatik kaydet
       await addSavedAccount(cfg);
-      router.replace("/(tabs)");
+      goHome(router);
     }
   }
 
+  // Samsung TV: the whole form filled in on a phone.
+  const phone = usePhoneInput(
+    {
+      title: "Kaynak ekle",
+      fields: [
+        { name: "name", label: "Liste adı", value: name },
+        { name: "server", label: "Sunucu adresi", placeholder: "http://sunucu.com:8080", url: true, group: "Xtream Codes" },
+        { name: "username", label: "Kullanıcı adı", group: "Xtream Codes" },
+        { name: "password", label: "Şifre", secret: true, group: "Xtream Codes" },
+        { name: "m3u_url", label: "M3U adresi", placeholder: "https://…/liste.m3u", url: true, group: "M3U Listesi" },
+      ],
+    },
+    async (v) => {
+      const clean = (x?: string) => (x || "").trim();
+      const isM3u = !!clean(v.m3u_url);
+      const cfg = isM3u
+        ? { name: clean(v.name) || "M3U Playlist", type: "m3u" as const, m3u_url: clean(v.m3u_url) }
+        : { name: clean(v.name) || "Xtream Playlist", type: "xtream" as const, server: clean(v.server), username: clean(v.username), password: clean(v.password) };
+      // Kept in the form too: after a mistake only that field has to be corrected.
+      setMode(cfg.type);
+      setName(cfg.name);
+      if (cfg.type === "m3u") setM3uUrl(cfg.m3u_url);
+      else {
+        setServer(cfg.server);
+        setUsername(cfg.username);
+        setPassword(cfg.password);
+      }
+      if (await loadPlaylist(cfg)) {
+        await addSavedAccount(cfg);
+        goHome(router);
+      }
+    },
+  );
+
   async function quickLogin(cfg: any) {
     const ok = await loadPlaylist(cfg);
-    if (ok) router.replace("/(tabs)");
+    if (ok) goHome(router);
   }
 
   async function pickM3uFile() {
@@ -186,7 +224,7 @@ export default function Login() {
         const ok = await loadPlaylist(cfg);
         if (ok) {
           // Yerel dosyayı devasa boyutu nedeniyle kayıtlı hesaplara eklemiyoruz
-          router.replace("/(tabs)");
+          goHome(router);
         }
       }
     } catch (e) {
@@ -252,6 +290,15 @@ export default function Login() {
 
         <Text style={styles.stepTitle}>Yeni Kaynak Ekle</Text>
         <Text style={styles.stepSubtitle}>Eklemek istediğiniz IPTV bağlantı türünü seçin.</Text>
+        {IS_TIZEN && (
+          <TVPressable style={styles.typeBtn} focusStyle={styles.typeBtnFocused} onPress={phone.start} testID="login-phone">
+            <Ionicons name="phone-portrait-outline" size={24} color="#FFF" />
+            <View style={{ marginLeft: 12 }}>
+              <Text style={styles.typeBtnTitle}>Telefondan yaz</Text>
+              <Text style={styles.typeBtnDesc}>QR kodu okut, bilgileri telefonunda doldur</Text>
+            </View>
+          </TVPressable>
+        )}
         <TVPressable
           style={styles.typeBtn}
           focusStyle={styles.typeBtnFocused}
@@ -496,6 +543,7 @@ export default function Login() {
           end={{ x: 1, y: 1 }}
           style={StyleSheet.absoluteFillObject}
         />
+        {phone.open && <PhoneInputModal title="Telefondan yaz" address={phone.address} onClose={phone.stop} />}
         <View style={styles.desktopRoot}>
           <View style={styles.desktopLeft}>
             <View style={styles.desktopBrandRow}>

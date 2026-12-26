@@ -1,3 +1,4 @@
+import { tvFocus } from "@/src/tv/tv-focus";
 import React, { useEffect, useMemo, useState } from "react";
 import { View, Text, StyleSheet, TextInput, FlatList, Platform, BackHandler } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
@@ -6,6 +7,7 @@ import { useIsFocused } from "@react-navigation/native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 
+import { tvHeader } from "@/src/tv/page";
 import { useIPTV } from "@/src/store/iptv-store";
 import { useProfiles } from "@/src/store/profile-store";
 import { useTheme } from "@/src/store/theme-store";
@@ -124,7 +126,7 @@ export default function MultiView() {
 
   return (
     <View style={styles.root}>
-      <SafeAreaView edges={["top"]} style={styles.header}>
+      <SafeAreaView edges={["top"]} style={[styles.header, tvHeader]}>
         <FocusPressable
           onPress={() => router.back()}
           style={({ focused }: any) => [styles.iconBtn, focused && { borderColor: accentColor }]}
@@ -290,7 +292,7 @@ function ChannelPicker({
           keyboardShouldPersistTaps="handled"
           renderItem={({ item, index }) => (
             <FocusPressable
-              hasTVPreferredFocus={Platform.isTV && (index === 0)}
+              hasTVPreferredFocus={Platform.isTV && (index === 0)} {...tvFocus(!!(index === 0))}
               onPress={() => onPick(item)}
               style={({ focused, hovered }: any) => [
                 styles.pickRow,

@@ -1,3 +1,4 @@
+import { IS_TIZEN } from "@/src/tv/is-tizen";
 import { Platform } from "react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import * as FileSystem from "expo-file-system/legacy";
@@ -201,7 +202,9 @@ export async function restoreBackup(backup: BackupFile): Promise<void> {
   }
 
   if (Platform.OS === "web") {
-    window.location.reload();
+    // The TV page only exists at its file URL; the router has replaced the visible one.
+    if (IS_TIZEN) window.location.replace("file:///index.html");
+    else window.location.reload();
     return;
   }
   // Native has no JS reload in release builds: re-run every store's init.

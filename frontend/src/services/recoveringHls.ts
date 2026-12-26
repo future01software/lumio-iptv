@@ -1,3 +1,4 @@
+import { IS_TIZEN } from "@/src/tv/is-tizen";
 // hls.js player for live channels that recovers from freezes on its own.
 //
 // IPTV live streams freeze in ways hls.js doesn't always count as an error: a
@@ -60,7 +61,8 @@ export function readStreamStats(media: HTMLVideoElement | null | undefined): Str
   }
   // fps from decoded frames between two reads (manifests rarely carry FRAME-RATE).
   let fps: number | undefined;
-  const q = (media as any).getVideoPlaybackQuality?.();
+  // Samsung TVs take ~30 ms (a visible hitch) to answer this.
+  const q = IS_TIZEN ? null : (media as any).getVideoPlaybackQuality?.();
   if (q) {
     const now = performance.now();
     const prev = fpsState.get(media);

@@ -1,11 +1,9 @@
 # Yenilikler / What's new
 
-## 1.3.0 (Samsung TV)
+## 1.3.0
 
-> Bu sürüm Samsung TV (Tizen) içindir ve henüz indirmeye açılmadı. Mac, Windows ve Android için son
-> yayın 1.1.18.
-> This version is for Samsung TVs (Tizen) and is not available for download yet. The latest release
-> for macOS, Windows and Android is 1.1.18.
+Mac ve Windows sürümleri de bu sürüme geçti. Aşağıdaki kumanda özellikleri Samsung TV (Tizen) içindir.
+The remote-control features below are for Samsung TVs (Tizen).
 
 ### Canlı TV
 - **Geri tuşu iki adımlı:** izlerken ilk basış kanal rehberini, ikinci basış kategorileri açar. Yayın
@@ -29,6 +27,14 @@
 ### Hız ve düzeltmeler
 - Açılış kısaldı; ana sayfa afişleri açılış animasyonu biterken hazır olur.
 - Filmden canlı yayına ve tam ekrana geçişteki donma ve ses kalması düzeltildi.
+
+### Samsung TV'ye kurulum
+`Lumio-IPTV-<sürüm>-samsung-unsigned.wgt` imzasızdır. Samsung TV'ler yalnızca o TV için imzalanmış
+uygulamaları kabul eder: TV'de geliştirici modunu aç, paketi Tizen Studio'da kendi Samsung
+sertifikanla imzala ve kur.
+
+The Samsung package is unsigned. Turn on Developer Mode on the TV, sign the package with your own
+Samsung certificate in Tizen Studio, then install it.
 
 ### In short (English)
 Two-step Back in Live TV, a channel list over the picture (OK), an info bar with the category's

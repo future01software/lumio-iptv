@@ -1,3 +1,4 @@
+import { IS_TIZEN } from "@/src/tv/is-tizen";
 import React, { useEffect, useState } from "react";
 import { View, Text, StyleSheet, Platform } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
@@ -105,7 +106,7 @@ export function PlayerControlBar({
           onPress={onTogglePlay}
           testID="player-play-toggle"
           accentColor={accentColor}
-          hasTVPreferredFocus={Platform.isTV && preferPlay}
+          hasTVPreferredFocus={(Platform.isTV || IS_TIZEN) && preferPlay}
           onInteract={onInteract}
         />
         <PlayerIconButton icon={nextIcon} size={30} onPress={onSeekForward} testID="player-seek-fwd" accentColor={accentColor} onInteract={onInteract} />

@@ -1,3 +1,7 @@
+import { IS_TIZEN } from "@/src/tv/is-tizen";
+import { goHome } from "@/src/utils/go-home";
+import { tvData } from "@/src/tv/page";
+import { focusControl } from "@/src/tv/spatial-nav";
 import React, { useEffect, useState } from "react";
 import { View, Text, StyleSheet, Pressable, ScrollView, Platform } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
@@ -34,7 +38,7 @@ export default function Profiles() {
   // playlist yet (first run, or arrived via the "Kayıt ol" flow) send them into the
   // add-a-source wizard instead of the empty home tab.
   function continueAfterProfile() {
-    if (playlist) router.replace("/(tabs)");
+    if (playlist) goHome(router);
     else router.replace({ pathname: "/login", params: { step: "type" } });
   }
 
@@ -54,6 +58,8 @@ export default function Profiles() {
   }, [titleOpacity, titleY]);
   const titleStyle = useAnimatedStyle(() => ({ opacity: titleOpacity.value, transform: [{ translateY: titleY.value }] }));
 
+  // Samsung TV: no entrance animation; the cursor skipped cards that were still fading in
+  // and started on the "manage" button.
   return (
     <View style={styles.root}>
       <LinearGradient
@@ -79,9 +85,11 @@ export default function Profiles() {
           <Text style={styles.title}>{editMode ? "Profilleri Yönet" : t("profiles.title")}</Text>
         </Animated.View>
 
-        <View style={styles.grid}>
+        {IS_TIZEN && editMode && <Text style={styles.editHint}>Düzenlemek istediğin profili seçip OK&apos;a bas</Text>}
+
+        <View style={[styles.grid, IS_TIZEN && { gap: 44 }]} {...tvData({ tvdim: "1" })}>
           {profiles.map((p, i) => (
-            <Animated.View key={p.id} entering={FadeInDown.delay(80 + i * 70).duration(450)}>
+            <Animated.View key={p.id} {...tvData({ tvdimself: "1" })} entering={IS_TIZEN ? undefined : FadeInDown.delay(80 + i * 70).duration(450)}>
               <ProfileCard
                 profile={p}
                 active={p.id === activeId}
@@ -92,14 +100,19 @@ export default function Profiles() {
             </Animated.View>
           ))}
           {profiles.length < MAX_PROFILES && (
-            <Animated.View entering={FadeInDown.delay(80 + profiles.length * 70).duration(450)}>
+            <Animated.View {...tvData({ tvdimself: "1" })} entering={IS_TIZEN ? undefined : FadeInDown.delay(80 + profiles.length * 70).duration(450)}>
               <AddCard onPress={() => router.push("/profile-edit")} />
             </Animated.View>
           )}
         </View>
 
         <Pressable
-          onPress={() => setEditMode((v) => !v)}
+          onPress={() => {
+            setEditMode((v) => !v);
+            // Samsung TV: go straight to the profile to edit.
+            const card = IS_TIZEN && !editMode && document.querySelector<HTMLElement>(`[data-testid="profile-card-${activeId}"]`);
+            if (card) focusControl(card);
+          }}
           focusable
           style={({ focused, hovered }: any) => [
             styles.manageBtn,
@@ -134,7 +147,7 @@ function ProfileCard({
   const [lifted, setLifted] = useState(false);
   const scale = useSharedValue(1);
   useEffect(() => {
-    scale.value = withTiming(lifted ? 1.07 : 1, { duration: 180, easing: EASE });
+    scale.value = withTiming(lifted && !IS_TIZEN ? 1.07 : 1, { duration: 180, easing: EASE });
   }, [lifted, scale]);
   const liftStyle = useAnimatedStyle(() => ({ transform: [{ scale: scale.value }] }));
 
@@ -150,6 +163,7 @@ function ProfileCard({
       onHoverOut={() => setLift(false)}
       onFocus={() => setLift(true)}
       onBlur={() => setLift(false)}
+      {...tvData(active ? { tvown: "1", tvfocus: "1" } : { tvown: "1" })}
       focusable
       // @ts-ignore - TV only
       hasTVPreferredFocus={Platform.isTV && active}
@@ -160,6 +174,7 @@ function ProfileCard({
           styles.card,
           liftStyle,
           lifted && { backgroundColor: "rgba(255,255,255,0.06)", borderColor: withAlpha(profile.color, 0.55) },
+          IS_TIZEN && styles.cardOnTv,
         ]}
       >
         <View style={editMode && { opacity: 0.55 }}>
@@ -190,10 +205,11 @@ function AddCard({ onPress }: { onPress: () => void }) {
       onHoverOut={() => setLifted(false)}
       onFocus={() => setLifted(true)}
       onBlur={() => setLifted(false)}
+      {...tvData({ tvown: "1" })}
       focusable
       testID="profile-card-add"
     >
-      <View style={[styles.card, lifted && { backgroundColor: "rgba(255,255,255,0.06)", borderColor: "rgba(255,255,255,0.3)", transform: [{ scale: 1.07 }] }]}>
+      <View style={[styles.card, lifted && { backgroundColor: "rgba(255,255,255,0.06)", borderColor: "rgba(255,255,255,0.3)", transform: [{ scale: 1.07 }] }, IS_TIZEN && styles.cardOnTv]}>
         <View style={styles.addOuter}>
           <View style={styles.addInner}>
             <Ionicons name="add" size={40} color="rgba(255,255,255,0.7)" />
@@ -224,6 +240,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: "transparent",
   },
+  cardOnTv: { backgroundColor: "transparent", borderColor: "transparent" },
   editOverlay: { position: "absolute", top: 12, left: 0, right: 0, height: 110, alignItems: "center", justifyContent: "center" },
   editBadge: { width: 40, height: 40, borderRadius: 20, backgroundColor: "#fff", alignItems: "center", justifyContent: "center" },
   name: { color: "rgba(255,255,255,0.72)", fontSize: font.lg, fontWeight: "600", marginTop: 12, maxWidth: 134 },
@@ -240,6 +257,7 @@ const styles = StyleSheet.create({
     borderColor: "rgba(255,255,255,0.2)",
     borderStyle: "dashed",
   },
+  editHint: { color: "rgba(255,255,255,0.72)", fontSize: 18, marginTop: -20 },
   manageBtn: {
     flexDirection: "row",
     alignItems: "center",

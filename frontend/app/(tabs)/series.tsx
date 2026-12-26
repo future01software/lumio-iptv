@@ -1,3 +1,12 @@
+import { CategoryMenu } from "@/src/tv/list-menus";
+import { arrangeGroups, useListPrefs } from "@/src/store/list-prefs-store";
+import { usePlayerSettings } from "@/src/store/player-settings-store";
+import { sortVod, VOD_SORTS } from "@/src/utils/sort-vod";
+import { FocusPressable } from "@/src/components/FocusPressable";
+import { TvCategories, TvPosterGrid, tvSide } from "@/src/tv/TvLists";
+import { useDeferredMount } from "@/src/tv/use-deferred-mount";
+import { IS_TIZEN } from "@/src/tv/is-tizen";
+import { ratioBox, ratioFill } from "@/src/tv/aspect";
 import React, { useMemo, useState, useDeferredValue } from "react";
 import { View, Text, StyleSheet, TextInput, Platform, Pressable, ActivityIndicator, FlatList } from "react-native";
 import { FlashList } from "@shopify/flash-list";
@@ -32,9 +41,9 @@ const ALL = "all";
 const IS_WEB = Platform.OS === "web";
 const PosterGrid: any = IS_WEB ? FlatList : FlashList;
 const WEB_GRID_PROPS = (cols: number) => ({
-  initialNumToRender: cols * 4,
-  maxToRenderPerBatch: cols * 2,
-  windowSize: 5,
+  initialNumToRender: cols * (IS_TIZEN ? 3 : 4),
+  maxToRenderPerBatch: cols * (IS_TIZEN ? 1 : 2),
+  windowSize: IS_TIZEN ? 3 : 5,
   removeClippedSubviews: true,
 });
 
@@ -47,11 +56,11 @@ function SeriesCard({ item, router, COL, GAP, gutter = CARD_GUTTER }: any) {
         onFocus={() => { setFocused(true); onFocusRemember(); }}
         onBlur={() => setFocused(false)}
         onPress={() => router.push({ pathname: "/series/[id]", params: { id: item.id } })}
-        style={[{ width: "100%", aspectRatio: 2/3 }, focused && { transform: [{ scale: focusScale(1.05) }] }]}
+        style={[{ width: "100%", ...ratioBox(2 / 3) }, focused && { transform: [{ scale: focusScale(1.05) }] }]}
         focusable={true}
         hasTVPreferredFocus={hasTVPreferredFocus}
       >
-        <PosterArt uri={item.logo} title={cleanIPTVName(item.name)} recyclingKey={item.id} />
+        <PosterArt style={ratioFill} uri={item.logo} title={cleanIPTVName(item.name)} recyclingKey={item.id} />
         <FocusRing visible={focused} />
       </Pressable>
       <Text style={[styles.cardName, focused && styles.cardNameFocused]} numberOfLines={2}>{cleanIPTVName(item.name)}</Text>
@@ -73,23 +82,31 @@ export default function SeriesScreen() {
   const GAP = spacing.md;
   const [group, setGroup] = useState(ALL);
   const [search, setSearch] = useState("");
+  const gridReady = useDeferredMount();
   const activeProfile = useProfiles((s) => s.active());
   const blocked = useMemo(() => activeProfile?.blockedKeywords || [], [activeProfile?.blockedKeywords]);
 
-  const groups = useMemo(() => [ALL, ...(playlist?.groups.series || [])], [playlist]);
+  const prefs = useListPrefs();
+  const sort = usePlayerSettings((s) => s.vodSort);
+  const setSort = usePlayerSettings((s) => s.setVodSort);
+  const [menuFor, setMenuFor] = useState<string | null>(null);
+  // `prefs` is what arrangeGroups and the filter read.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const groups = useMemo(() => [ALL, ...arrangeGroups("series", playlist?.groups.series || [])], [playlist, prefs]);
 
   const deferredSearch = useDeferredValue(search);
 
   const items = useMemo(() => {
     if (!playlist) return [];
-    let list = filterSeries(playlist.series, blocked);
+    let list = filterSeries(sortVod(playlist.series, sort), blocked);
     if (group !== ALL) list = list.filter((m) => m.group === group);
     if (deferredSearch.trim()) {
       const q = deferredSearch.toLowerCase();
       list = list.filter((m) => m.name.toLowerCase().includes(q));
     }
     return list;
-  }, [playlist, group, deferredSearch, blocked]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [playlist, group, deferredSearch, blocked, sort, prefs]);
 
   if (!playlist) return <SafeAreaView style={styles.empty}><Text style={styles.emptyText}>{t("home.no_playlist") || "Çalma listesi yok"}</Text></SafeAreaView>;
 
@@ -98,17 +115,41 @@ export default function SeriesScreen() {
     <View style={[styles.container, isPhone && { flexDirection: "column" }]}>
       {/* SIDEBAR (TV/tablet/desktop; phones get PhoneCategoryBar) */}
       {!isPhone && (
-      <View style={styles.sidebar}>
-        <View style={styles.searchBox}>
+      <View style={[styles.sidebar, IS_TIZEN && tvSide.column]} {...(IS_TIZEN ? ({ dataSet: { tvside: "1" } } as any) : null)}>
+        {IS_TIZEN && <Text style={tvSide.title}>{t("series.title")}</Text>}
+        <View style={[styles.searchBox, IS_TIZEN && tvSide.search]}>
           <Ionicons name="search" size={16} color={colors.textMuted} />
           <TextInput
             placeholder={t("series.search")}
             placeholderTextColor={colors.textMuted}
             value={search}
             onChangeText={setSearch}
-            style={styles.searchInput}
+            style={[styles.searchInput, IS_TIZEN && tvSide.searchText]}
           />
         </View>
+        {IS_TIZEN && (
+          <FocusPressable
+            onPress={() => setSort(VOD_SORTS[(VOD_SORTS.findIndex((o) => o.value === sort) + 1) % VOD_SORTS.length].value)}
+            style={({ focused }: any) => [tvSide.search, { flexDirection: "row", alignItems: "center", gap: 8 }, focused && { backgroundColor: "rgba(255,255,255,0.14)" }]}
+            testID="vod-sort"
+          >
+            <Ionicons name="swap-vertical" size={18} color="#fff" />
+            <Text style={{ color: "#fff", fontSize: 18, fontWeight: "600" }}>{`Sıra: ${VOD_SORTS.find((o) => o.value === sort)?.label}`}</Text>
+          </FocusPressable>
+        )}
+        {menuFor && (
+          <CategoryMenu
+            kind="series"
+            name={menuFor}
+            names={playlist?.groups.series || []}
+            label={prettyGroup(menuFor)}
+            onHidden={() => setGroup(groups[groups.indexOf(menuFor) + 1] ?? groups[groups.indexOf(menuFor) - 1] ?? ALL)}
+            onClose={() => setMenuFor(null)}
+          />
+        )}
+        {IS_TIZEN ? (
+          <TvCategories items={groups} active={group} label={(g) => (g === ALL ? t("live.all") : prettyGroup(g))} accentColor={accentColor} onSelect={setGroup} onHold={(g) => g !== ALL && setMenuFor(g)} />
+        ) : (
         <FlatList
           data={groups}
           keyExtractor={(g) => g}
@@ -124,6 +165,7 @@ export default function SeriesScreen() {
             );
           }}
         />
+        )}
       </View>
       )}
 
@@ -150,8 +192,17 @@ export default function SeriesScreen() {
           <View style={{ flex: 1, justifyContent: "center", alignItems: "center" }}>
             <ActivityIndicator size="large" color={accentColor} />
           </View>
+        ) : IS_TIZEN && gridReady && items.length > 0 ? (
+          <TvPosterGrid
+            items={items}
+            cols={COL}
+            accentColor={accentColor}
+            resetKey={`${group}|${deferredSearch}|${sort}`}
+            name={(i) => cleanIPTVName(i.name)}
+            onOpen={(i) => router.push({ pathname: "/series/[id]", params: { id: i.id } })}
+          />
         ) : (
-          <PosterGrid
+          gridReady && <PosterGrid
             data={items}
             numColumns={COL}
             key={`grid-${COL}`}

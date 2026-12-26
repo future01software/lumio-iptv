@@ -204,6 +204,13 @@ class Channel(BaseModel):
     catchup: bool = False
     catchup_days: int = 0
 
+def unix_time(value) -> Optional[int]:
+    """Providers send these as a string, a number, or not at all."""
+    try:
+        return int(value) or None
+    except (TypeError, ValueError):
+        return None
+
 class Movie(BaseModel):
     id: str
     name: str
@@ -212,6 +219,7 @@ class Movie(BaseModel):
     url: str
     year: Optional[str] = None
     rating: Optional[str] = None
+    added: Optional[int] = None
 
 class SeriesEpisode(BaseModel):
     id: str
@@ -226,6 +234,8 @@ class Series(BaseModel):
     name: str
     logo: Optional[str] = None
     group: Optional[str] = None
+    rating: Optional[str] = None
+    added: Optional[int] = None
     episodes: List[SeriesEpisode] = []
 
 class PlaylistParseRequest(BaseModel):
@@ -502,6 +512,7 @@ async def parse_xtream(server: str, username: str, password: str, base_url: str,
             url=f"{base_url}/api/play/{s['stream_id']}?t={encrypt_token(server, username, password, 'movie', '.' + s.get('container_extension', 'mp4'))}",
             year=str(s.get("year", "")) or None,
             rating=str(s.get("rating", "")) or None,
+            added=unix_time(s.get("added")),
         )
         for s in vod_streams
     ]
@@ -512,6 +523,8 @@ async def parse_xtream(server: str, username: str, password: str, base_url: str,
             name=s.get("name", "Adsız"),
             logo=s.get("cover"),
             group=ser_cat_map.get(str(s.get("category_id", "")), "Kategorisiz"),
+            rating=str(s.get("rating") or "") or None,
+            added=unix_time(s.get("last_modified")),
             episodes=[],
         ))
 
@@ -660,6 +673,7 @@ async def load_vods(req: PlaylistParseRequest, request: Request):
                     url=f"{base_url}/api/play/{s['stream_id']}?t={encrypt_token(server_clean, req.username.strip(), req.password.strip(), 'movie', '.' + s.get('container_extension', 'mp4'))}",
                     year=str(s.get("year", "")) or None,
                     rating=str(s.get("rating", "")) or None,
+                    added=unix_time(s.get("added")),
                 )
                 for s in vod_streams
             ]
@@ -672,6 +686,8 @@ async def load_vods(req: PlaylistParseRequest, request: Request):
                     name=s.get("name", "Adsız"),
                     logo=s.get("cover"),
                     group=ser_cat_map.get(str(s.get("category_id", "")), "Kategorisiz"),
+                    rating=str(s.get("rating") or "") or None,
+                    added=unix_time(s.get("last_modified")),
                     episodes=[],
                 ))
 

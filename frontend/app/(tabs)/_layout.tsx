@@ -1,3 +1,6 @@
+import { enterPage } from "@/src/tv/spatial-nav";
+import { IS_TIZEN } from "@/src/tv/is-tizen";
+import { tvToast } from "@/src/tv/setup";
 import { Tabs, useFocusEffect, usePathname, useRouter } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import { Platform, StyleSheet, View, Text, findNodeHandle, BackHandler, ToastAndroid } from "react-native";
@@ -51,10 +54,10 @@ const RailButton = forwardRef<View, {
         return (
           <>
             <View style={styles.railIconSlot}>
-              <Ionicons name={icon} size={22} color={solid ? "#000" : active ? "#fff" : "#9CA3AF"} />
+              <Ionicons name={icon} size={22} color={solid && !IS_TIZEN ? "#000" : active ? "#fff" : "#9CA3AF"} />
             </View>
             {expanded && (
-              <Text style={[styles.railLabel, active && { fontWeight: "700" }, solid && { color: "#000" }]} numberOfLines={1}>{label}</Text>
+              <Text style={[styles.railLabel, active && { fontWeight: "700" }, solid && !IS_TIZEN && { color: "#000" }, active && IS_TIZEN && { color: "#fff" }]} numberOfLines={1}>{label}</Text>
             )}
           </>
         );
@@ -84,7 +87,11 @@ function Sidebar({ onExpandedChange, shift }: { onExpandedChange?: (v: boolean) 
   const [hovered, setHoveredState] = useState(false);
   const setHovered = (v: boolean) => {
     setHoveredState(v);
-    onExpandedChange?.(v);
+    if (IS_TIZEN) {
+      // Straight to the DOM: a state change in TabsLayout re-renders every tab (~0.5 s there).
+      const content = document.getElementById("tv-tabs");
+      if (content) content.style.transform = `translate3d(${v ? RAIL_EXPANDED - RAIL_COLLAPSED : 0}px,0,0)`;
+    } else onExpandedChange?.(v);
     // TV: push the content over on the UI thread; no React re-render of the tabs.
     if (shift) {
       shift.value = withTiming(v ? RAIL_EXPANDED - RAIL_COLLAPSED : 0, { duration: 160, reduceMotion: ReduceMotion.Never });
@@ -102,6 +109,17 @@ function Sidebar({ onExpandedChange, shift }: { onExpandedChange?: (v: boolean) 
     { name: "movies", path: "/movies", icon: "film", label: t("tab.movies") },
     { name: "series", path: "/series", icon: "albums", label: t("tab.series") },
   ] as const;
+
+  // Samsung TV: light the chosen tab up on the very next frame, then build its screen.
+  const [opening, setOpening] = useState<string | null>(null);
+  useEffect(() => setOpening(null), [pathname]);
+  const openTab = (name: string, path: string) => {
+    if (!IS_TIZEN) return router.replace(path as any);
+    enterPage(path);
+    if (path === pathname) return;
+    setOpening(name);
+    setTimeout(() => router.replace(path as any), 50);
+  };
 
   const isTV = Platform.OS !== "web";
   const activeKey =
@@ -169,7 +187,7 @@ function Sidebar({ onExpandedChange, shift }: { onExpandedChange?: (v: boolean) 
         {
           width: (hovered ? RAIL_EXPANDED : RAIL_COLLAPSED) + (isTV ? TV_SAFE_LEFT : 0),
           paddingLeft: 12 + (isTV ? TV_SAFE_LEFT : 0),
-          ...(Platform.OS === "web" && {
+          ...(Platform.OS === "web" && !IS_TIZEN && {
             transitionProperty: "width",
             transitionDuration: "160ms",
             transitionTimingFunction: "ease-out",
@@ -205,7 +223,7 @@ function Sidebar({ onExpandedChange, shift }: { onExpandedChange?: (v: boolean) 
           hasTVPreferredFocus={preferred === "search"}
         />
         {navItems.map((item) => {
-          const isActive = pathname === item.path || pathname === `/(tabs)${item.path === "/" ? "/index" : item.path}`;
+          const isActive = opening ? opening === item.name : pathname === item.path || pathname === `/(tabs)${item.path === "/" ? "/index" : item.path}`;
           return (
             <RailButton
               key={item.name}
@@ -216,7 +234,7 @@ function Sidebar({ onExpandedChange, shift }: { onExpandedChange?: (v: boolean) 
               label={item.label}
               active={isActive}
               expanded={hovered}
-              onPress={() => router.replace(item.path as any)}
+              onPress={() => openTab(item.name, item.path)}
               testID={`rail-${item.name}`}
               {...railFocus(item.name)}
             />
@@ -230,9 +248,9 @@ function Sidebar({ onExpandedChange, shift }: { onExpandedChange?: (v: boolean) 
         hasTVPreferredFocus={preferred === "settings"}
         icon="settings-outline"
         label={t("tab.settings")}
-        active={pathname === "/more" || pathname === "/(tabs)/more"}
+        active={opening ? opening === "settings" : pathname === "/more" || pathname === "/(tabs)/more"}
         expanded={hovered}
-        onPress={() => router.push("/more")}
+        onPress={() => (IS_TIZEN ? openTab("settings", "/more") : router.push("/more"))}
         testID="rail-settings"
         {...railFocus("settings")}
       />
@@ -253,16 +271,21 @@ function useTabsBack() {
   const lastPress = useRef(0);
   useFocusEffect(
     useCallback(() => {
-      if (Platform.OS !== "android") return;
+      if (Platform.OS !== "android" && !IS_TIZEN) return;
       const sub = BackHandler.addEventListener("hardwareBackPress", () => {
         if (pathname !== "/" && pathname !== "/index") {
           router.replace("/");
           return true;
         }
         const now = Date.now();
-        if (now - lastPress.current < 2000) return false; // let Android close the app
+        if (now - lastPress.current < 2000) {
+          if (IS_TIZEN) BackHandler.exitApp();
+          return IS_TIZEN; // false lets Android close the app
+        }
         lastPress.current = now;
-        ToastAndroid.show("Çıkmak için Geri tuşuna tekrar basın", ToastAndroid.SHORT);
+        const hint = "Çıkmak için Geri tuşuna tekrar basın";
+        if (IS_TIZEN) tvToast(hint);
+        else ToastAndroid.show(hint, ToastAndroid.SHORT);
         return true;
       });
       return () => sub.remove();
@@ -289,17 +312,19 @@ export default function TabsLayout() {
           width change: nothing gets covered, and the screens (with their big
           poster grids) are never re-laid-out mid-animation, which made it stutter. */}
       {showRail && (
-        <View style={{ width: RAIL_COLLAPSED + (isWeb ? 0 : TV_SAFE_LEFT), zIndex: 50 }}>
+        <View nativeID={IS_TIZEN ? "tv-rail" : undefined} style={{ width: RAIL_COLLAPSED + (isWeb ? 0 : TV_SAFE_LEFT), zIndex: 50 }}>
           <Sidebar onExpandedChange={isWeb ? setRailHovered : undefined} shift={isWeb ? undefined : railShift} />
         </View>
       )}
       <Animated.View
+        nativeID={IS_TIZEN ? "tv-tabs" : undefined}
         style={[
           { flex: 1 },
           // TV: pushed by a Reanimated shared value on the UI thread (see Sidebar), so
           // entering/leaving the rail never re-renders the tabs and their screens.
           !isWeb && shiftStyle,
           isWeb &&
+            !IS_TIZEN &&
             ({
               transform: [{ translateX: railHovered ? RAIL_EXPANDED - RAIL_COLLAPSED : 0 }],
               transitionProperty: "transform",
@@ -377,9 +402,10 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  // On the Samsung TV the same lettering as the panel beside it (.tvl-cat, tvNavLabel).
   railLabel: {
-    color: '#fff',
-    fontSize: font.base,
+    color: IS_TIZEN ? '#9CA3AF' : '#fff',
+    fontSize: IS_TIZEN ? 20 : font.base,
     fontWeight: '600',
     marginLeft: 2,
   },

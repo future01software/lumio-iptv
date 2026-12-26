@@ -1,15 +1,22 @@
 import React, { useMemo, useRef, useState, useDeferredValue } from "react";
 import { View, Text, StyleSheet, TextInput, TouchableOpacity } from "react-native";
 import { FlashList } from "@shopify/flash-list";
-import { Image } from "expo-image";
 import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
 
+import { FocusPressable } from "@/src/components/FocusPressable";
+import { IS_TIZEN } from "@/src/tv/is-tizen";
+import { usePhoneInput } from "@/src/tv/phone-input";
+import { PhoneInputModal } from "@/src/tv/PhoneInputModal";
+import { arrangeItems, useListPrefs } from "@/src/store/list-prefs-store";
+import { tvContent, tvHeader } from "@/src/tv/page";
 import { useIPTV } from "@/src/store/iptv-store";
 import { useI18n } from "@/src/store/i18n-store";
 import { startVoiceSearch, isVoiceSearchSupported, type VoiceSession } from "@/src/utils/voice-search";
 import { colors, spacing, radius, font } from "@/src/theme/tokens";
+import { ChannelAvatar } from "@/src/components/ChannelAvatar";
+import { PosterArt } from "@/src/components/PosterArt";
 import { useTheme } from "@/src/store/theme-store";
 
 type ResultKind = "live" | "movie" | "series";
@@ -19,6 +26,7 @@ export default function Search() {
   const { accentColor } = useTheme();
   const router = useRouter();
   const playlist = useIPTV((s) => s.playlist);
+  const listPrefs = useListPrefs();
   const { t, locale } = useI18n();
   const [query, setQuery] = useState("");
   const [tab, setTab] = useState<"all" | ResultKind>("all");
@@ -48,24 +56,27 @@ export default function Search() {
     if (!voiceRef.current) setListening(false);
   }
 
+  // Samsung TV: once a phone is connected, the search follows what is typed there.
+  const phone = usePhoneInput({ title: "TV'de ara", live: true, fields: [{ name: "q", label: "Kanal, film ya da dizi", value: query }] }, (v) => setQuery(v.q ?? ""));
+
   const deferredQuery = useDeferredValue(query);
 
   const results = useMemo<Result[]>(() => {
     const q = deferredQuery.trim().toLowerCase();
     if (!playlist || !q) return [];
-    const chs: Result[] = playlist.channels.filter((c) => c.name.toLowerCase().includes(q)).slice(0, 50)
+    const chs: Result[] = arrangeItems("live", playlist.channels).filter((c) => c.name.toLowerCase().includes(q)).slice(0, 50)
       .map((c) => ({ id: c.id, name: c.name, logo: c.logo, kind: "live", url: c.url }));
-    const mvs: Result[] = playlist.movies.filter((m) => m.name.toLowerCase().includes(q)).slice(0, 50)
+    const mvs: Result[] = arrangeItems("movie", playlist.movies).filter((m) => m.name.toLowerCase().includes(q)).slice(0, 50)
       .map((m) => ({ id: m.id, name: m.name, logo: m.logo, kind: "movie", url: m.url }));
-    const sr: Result[] = playlist.series.filter((s) => s.name.toLowerCase().includes(q)).slice(0, 50)
+    const sr: Result[] = arrangeItems("series", playlist.series).filter((s) => s.name.toLowerCase().includes(q)).slice(0, 50)
       .map((s) => ({ id: s.id, name: s.name, logo: s.logo, kind: "series" }));
     const all = [...chs, ...mvs, ...sr];
     return tab === "all" ? all : all.filter((r) => r.kind === tab);
-  }, [playlist, deferredQuery, tab]);
+  }, [playlist, deferredQuery, tab, listPrefs]);
 
   return (
     <View style={styles.root}>
-      <SafeAreaView edges={["top"]} style={styles.header}>
+      <SafeAreaView edges={["top"]} style={[styles.header, tvHeader]}>
         <View style={styles.searchRow}>
           <TouchableOpacity onPress={() => router.back()} hitSlop={10}>
             <Ionicons name="chevron-back" size={26} color={colors.onSurface} />
@@ -86,15 +97,24 @@ export default function Search() {
                 <Ionicons name="close-circle" size={18} color={colors.textMuted} />
               </TouchableOpacity>
             )}
-            <TouchableOpacity onPress={toggleVoice} hitSlop={10} testID="search-voice-button">
-              <Ionicons
-                name={listening ? "mic" : "mic-outline"}
-                size={20}
-                color={listening ? accentColor : colors.textMuted}
-              />
-            </TouchableOpacity>
+            {!IS_TIZEN && (
+              <TouchableOpacity onPress={toggleVoice} hitSlop={10} testID="search-voice-button">
+                <Ionicons
+                  name={listening ? "mic" : "mic-outline"}
+                  size={20}
+                  color={listening ? accentColor : colors.textMuted}
+                />
+              </TouchableOpacity>
+            )}
           </View>
+          {IS_TIZEN && (
+            <FocusPressable onPress={phone.start} style={styles.phoneBtn} testID="search-phone">
+              <Ionicons name="phone-portrait-outline" size={20} color="#fff" />
+              <Text style={{ color: "#fff", fontSize: 18, fontWeight: "600" }}>Telefondan yaz</Text>
+            </FocusPressable>
+          )}
         </View>
+        {phone.open && <PhoneInputModal title="Telefondan yaz" address={phone.address} onClose={phone.stop} />}
         {listening && (
           <Text style={{ color: accentColor, fontSize: font.sm, marginTop: 4 }} testID="search-listening">
             {t("search.listening")}
@@ -120,7 +140,7 @@ export default function Search() {
       <FlashList
         data={results}
         keyExtractor={(i) => `${i.kind}-${i.id}`}
-        contentContainerStyle={{ padding: spacing.lg, gap: spacing.md }}
+        contentContainerStyle={{ padding: spacing.lg, gap: spacing.md, ...tvContent }}
         renderItem={({ item }) => (
           <TouchableOpacity
             style={styles.resultRow}
@@ -131,10 +151,17 @@ export default function Search() {
             }}
             testID={`search-result-${item.id}`}
           >
-            <Image cachePolicy="memory-disk" source={{ uri: item.logo || undefined }} style={styles.resultImg} contentFit="cover" />
+            {/* The key: rows are reused, and a film would keep the channel logo shown there before. */}
+            <View key={`${item.kind}-${item.id}`} style={styles.resultImg}>
+              {item.kind === "live" ? (
+                <ChannelAvatar name={item.name} logo={item.logo} imageStyle={styles.resultLogo} textStyle={{ fontSize: 18 }} />
+              ) : (
+                <PosterArt uri={item.logo} style={styles.resultPoster} />
+              )}
+            </View>
             <View style={{ flex: 1 }}>
               <Text style={styles.resultName} numberOfLines={2}>{item.name}</Text>
-              <Text style={[styles.resultKind, { color: accentColor }]}>{item.kind.toUpperCase()}</Text>
+              <Text style={[styles.resultKind, { color: accentColor }]}>{item.kind === "live" ? "KANAL" : item.kind === "movie" ? "FİLM" : "DİZİ"}</Text>
             </View>
             <Ionicons name="chevron-forward" size={18} color={colors.textMuted} />
           </TouchableOpacity>
@@ -158,13 +185,16 @@ const styles = StyleSheet.create({
   searchRow: { flexDirection: "row", alignItems: "center", gap: spacing.md, paddingTop: spacing.sm },
   searchBox: { flex: 1, flexDirection: "row", alignItems: "center", gap: spacing.sm, backgroundColor: colors.surfaceSecondary, borderRadius: radius.md, paddingHorizontal: spacing.md, paddingVertical: 10 },
   input: { flex: 1, color: colors.onSurface, fontSize: font.lg, padding: 0 },
+  phoneBtn: { flexDirection: "row", alignItems: "center", gap: 8, height: 44, paddingHorizontal: 18, borderRadius: radius.md, backgroundColor: colors.surfaceSecondary },
   tabs: { flexDirection: "row", gap: spacing.sm, marginTop: spacing.md },
   tabBtn: { paddingHorizontal: spacing.md, paddingVertical: 6, borderRadius: radius.pill, backgroundColor: colors.surfaceSecondary, borderWidth: 1, borderColor: colors.border },
   tabActive: { backgroundColor: colors.brandPrimary, borderColor: colors.brandPrimary },
   tabText: { color: colors.onSurfaceSecondary, fontSize: font.sm, fontWeight: "600" },
   tabTextActive: { color: "#fff" },
   resultRow: { flexDirection: "row", alignItems: "center", gap: spacing.md, padding: spacing.md, backgroundColor: colors.surfaceSecondary, borderRadius: radius.md, borderWidth: 1, borderColor: colors.border },
-  resultImg: { width: 60, height: 60, borderRadius: radius.sm, backgroundColor: colors.surfaceTertiary },
+  resultImg: { width: 60, height: 60, borderRadius: radius.sm, backgroundColor: colors.surfaceTertiary, overflow: "hidden" },
+  resultLogo: { width: "100%", height: "100%" },
+  resultPoster: { borderRadius: radius.sm },
   resultName: { color: colors.onSurface, fontSize: font.base, fontWeight: "600" },
   resultKind: { color: colors.brandPrimary, fontSize: 11, fontWeight: "700", letterSpacing: 1, marginTop: 4 },
 });

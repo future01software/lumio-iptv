@@ -1,3 +1,6 @@
+import { IS_TIZEN } from "@/src/tv/is-tizen";
+import { useTheme } from "@/src/store/theme-store";
+import { useArtworkAllowed } from "@/src/tv/nav-activity";
 import React, { useMemo, useState } from "react";
 import { View, Text, StyleSheet, type ImageStyle, type StyleProp } from "react-native";
 import { Image } from "expo-image";
@@ -22,7 +25,10 @@ export const CARD_GUTTER = 12;
  * the last child of the focusable card, which must not clip (no overflow: hidden).
  */
 export function FocusRing({ visible }: { visible: boolean }) {
+  const { accentColor } = useTheme();
   if (!visible) return null;
+  // Samsung TV: the card grows (see src/tv/setup.ts) and gets a line at its foot instead.
+  if (IS_TIZEN) return <View pointerEvents="none" style={[styles.underline, { backgroundColor: accentColor }]} />;
   return <View pointerEvents="none" style={styles.ring} />;
 }
 
@@ -50,11 +56,12 @@ export const PosterArt = React.memo(function PosterArt({
     setLastUri(uri);
     setFailed(false);
   }
-  const showImage = !!uri && !failed;
+  const showImage = !!posterUri(uri) && !failed;
+  const allowed = useArtworkAllowed();
   const source = useMemo(() => ({ uri: posterUri(uri) as string }), [uri]);
   return (
     <View style={[styles.art, style]}>
-      {showImage ? (
+      {showImage && !allowed ? null : showImage ? (
         <Image
           cachePolicy="memory-disk"
           source={source}
@@ -88,6 +95,7 @@ const styles = StyleSheet.create({
   },
   fallback: { flex: 1, alignItems: "center", justifyContent: "center", padding: 10, gap: 8 },
   fallbackTitle: { color: colors.onSurfaceSecondary, fontSize: font.sm, fontWeight: "600", textAlign: "center" },
+  underline: { position: "absolute", left: 12, right: 12, bottom: 8, height: 4, borderRadius: 2 },
   ring: {
     position: "absolute",
     top: -(RING_GAP + RING_WIDTH),

@@ -1,4 +1,5 @@
 import { Platform } from "react-native";
+import { IS_TIZEN } from "@/src/tv/is-tizen";
 
 // Backend used by the desktop/web build (the native build parses playlists
 // on-device, see provider.ts).
@@ -7,8 +8,8 @@ export const BACKEND =
 
 export const API = `${BACKEND}/api`;
 
-/** Native builds talk to the IPTV provider directly - no backend involved. */
-export const USE_LOCAL_PROVIDER = Platform.OS !== "web";
+/** Native and Samsung TV builds talk to the IPTV provider directly - no backend involved. */
+export const USE_LOCAL_PROVIDER = Platform.OS !== "web" || IS_TIZEN;
 
 /**
  * Resolves true once the local backend answers (or false after `timeoutMs`).

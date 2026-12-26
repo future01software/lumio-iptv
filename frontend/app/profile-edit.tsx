@@ -1,4 +1,8 @@
-import React, { useEffect, useMemo, useState } from "react";
+import { flashSaved, SavedToast } from "@/src/components/SavedToast";
+import { IS_TIZEN } from "@/src/tv/is-tizen";
+import { tvData } from "@/src/tv/page";
+import { tvSide } from "@/src/tv/TvLists";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { View, Text, StyleSheet, Pressable, ScrollView, TextInput, Switch, useWindowDimensions } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
@@ -114,6 +118,18 @@ export default function ProfileEdit() {
           : initialOf(name);
   const hasPin = isNew ? !!pendingPin : !!existing?.hasPin;
 
+  // Samsung TV: an existing profile saves itself on every change. The Save button is a long way
+  // from the choices with a remote, and Back dropped everything.
+  const [editingName, setEditingName] = useState(false);
+  const edits = JSON.stringify([name.trim(), avatar, color, isKids, isKids ? keywords : []]);
+  const savedEdits = useRef(edits);
+  useEffect(() => {
+    if (!IS_TIZEN || !existing || edits === savedEdits.current || !name.trim() || (avatarMode === "image" && !imageValid)) return;
+    savedEdits.current = edits;
+    updateProfile(existing.id, { name: name.trim(), avatar, color, isKids, blockedKeywords: isKids ? keywords : [] }).then(flashSaved);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [edits]);
+
   // Reached via a stale link (e.g. an "add" page with the limit already hit).
   // Decided once on mount, so creating the 6th profile here doesn't trip it.
   const [atLimit] = useState(() => !existing && profiles.length >= MAX_PROFILES);
@@ -212,7 +228,7 @@ export default function ProfileEdit() {
     pinFlow?.step === "unlock" ? "Bu profili düzenlemek için PIN gerekli" : pinFlow?.step === "new" ? `${PIN_LENGTH} haneli bir PIN seç` : undefined;
 
   const preview = (
-    <View style={[styles.preview, wide && styles.previewWide]}>
+    <View style={[styles.preview, wide && styles.previewWide, IS_TIZEN && { width: "100%", paddingTop: 0 }]}>
       <ProfileAvatar avatar={avatar} color={color} size={wide ? 150 : 110} locked={hasPin} />
       <Text style={styles.previewName} numberOfLines={1}>
         {name.trim() || "Yeni Profil"}
@@ -221,39 +237,35 @@ export default function ProfileEdit() {
     </View>
   );
 
-  return (
-    <View style={styles.root}>
-      <LinearGradient
-        colors={[withAlpha(color, 0.28), withAlpha(color, 0.06), "transparent"]}
-        locations={[0, 0.4, 0.8]}
-        style={StyleSheet.absoluteFill}
-        pointerEvents="none"
-      />
+  const danger = !isNew && profiles.length > 1 && (
+            <View style={styles.dangerZone}>
+              {confirmDelete ? (
+                <>
+                  <Text style={styles.rowTitle}>"{existing!.name}" silinsin mi?</Text>
+                  <Text style={styles.help}>Bu işlem geri alınamaz.</Text>
+                  <View style={styles.buttonRow}>
+                    <ActionButton icon="arrow-undo-outline" label="Vazgeç" onPress={() => setConfirmDelete(false)} />
+                    <ActionButton icon="trash-outline" label="Evet, sil" danger onPress={doDelete} />
+                  </View>
+                </>
+              ) : (
+                <ActionButton icon="trash-outline" label="Profili Sil" danger onPress={() => setConfirmDelete(true)} />
+              )}
+            </View>
+          );
 
-      <SafeAreaView edges={["top"]} style={styles.header}>
-        <Pressable onPress={() => router.back()} hitSlop={10} style={styles.iconBtn} focusable>
-          <Ionicons name="chevron-back" size={24} color="#fff" />
-        </Pressable>
-        <Text style={styles.headerTitle}>{isNew ? "Profil Ekle" : "Profili Düzenle"}</Text>
-        <Pressable
-          onPress={save}
-          disabled={saving}
-          focusable
-          style={({ focused, hovered }: any) => [styles.saveBtn, { backgroundColor: color }, (focused || hovered) && styles.saveBtnHover]}
-          testID="profile-save"
-        >
-          <Text style={styles.saveText}>{saving ? "Kaydediliyor…" : isNew ? "Oluştur" : "Kaydet"}</Text>
-        </Pressable>
-      </SafeAreaView>
-
-      <ScrollView contentContainerStyle={[styles.body, wide && styles.bodyWide]}>
-        {preview}
-
-        <View style={[styles.form, wide && styles.formWide]}>
+  const form = (
+        <View style={[styles.form, wide && styles.formWide, IS_TIZEN && { maxWidth: 960 }]}>
           {!!error && <Text style={styles.error}>{error}</Text>}
 
           <Section title="İsim">
+            {IS_TIZEN && !editingName ? (
+              <ActionButton icon="create-outline" label={name.trim() || "İsim yaz"} onPress={() => setEditingName(true)} marks={{ tvfocus: "1" }} testID="profile-name-edit" />
+            ) : (
             <TextInput
+              autoFocus={IS_TIZEN}
+              onBlur={() => setEditingName(false)}
+              onSubmitEditing={() => setEditingName(false)}
               value={name}
               onChangeText={(v) => {
                 setName(v);
@@ -265,6 +277,7 @@ export default function ProfileEdit() {
               style={styles.input}
               testID="profile-name"
             />
+            )}
           </Section>
 
           <Section title="Avatar">
@@ -310,7 +323,7 @@ export default function ProfileEdit() {
                     </Pressable>
                   ))}
                 </ScrollView>
-                <View style={styles.charGrid}>
+                <View style={styles.charGrid} {...tvData({ tvdim: "1" })}>
                   {charStyle === "3d"
                     ? BUNDLED_AVATARS.map(({ id }) => {
                         const selected = id === bundledId;
@@ -318,6 +331,7 @@ export default function ProfileEdit() {
                           <Pressable
                             key={id}
                             onPress={() => setBundledId(id)}
+                            {...tvData({ tvpick: "1" })}
                             focusable
                             style={({ focused, hovered }: any) => [
                               styles.charCell,
@@ -335,6 +349,7 @@ export default function ProfileEdit() {
                           <Pressable
                             key={seed}
                             onPress={() => setCharSeed(seed)}
+                            {...tvData({ tvpick: "1" })}
                             focusable
                             style={({ focused, hovered }: any) => [
                               styles.charCell,
@@ -360,11 +375,12 @@ export default function ProfileEdit() {
             )}
             {avatarMode === "letter" && <Text style={styles.help}>İsmin baş harfi kullanılır.</Text>}
             {avatarMode === "emoji" && (
-              <View style={styles.emojiGrid}>
+              <View style={styles.emojiGrid} {...tvData({ tvdim: "1" })}>
                 {EMOJIS.map((e) => (
                   <Pressable
                     key={e}
                     onPress={() => setEmoji(e)}
+                    {...tvData({ tvpick: "1" })}
                     focusable
                     style={({ focused, hovered }: any) => [
                       styles.emojiCell,
@@ -399,17 +415,18 @@ export default function ProfileEdit() {
           </Section>
 
           <Section title="Renk">
-            <View style={styles.swatches}>
+            <View style={styles.swatches} {...tvData({ tvdim: "1" })}>
               {PROFILE_COLORS.map((c) => (
                 <Pressable
                   key={c}
                   onPress={() => setColor(c)}
+                  {...tvData({ tvpick: "1" })}
                   focusable
                   accessibilityLabel={c}
                   style={({ focused, hovered }: any) => [
                     styles.swatch,
                     { backgroundColor: c },
-                    color === c && styles.swatchActive,
+                    color === c && !IS_TIZEN && styles.swatchActive,
                     (focused || hovered) && color !== c && { borderColor: "rgba(255,255,255,0.6)" },
                   ]}
                 >
@@ -425,7 +442,11 @@ export default function ProfileEdit() {
                 <Text style={styles.rowTitle}>Çocuklar için güvenli mod</Text>
                 <Text style={styles.help}>Aşağıdaki kelimeleri içeren kanal, film ve diziler gizlenir.</Text>
               </View>
-              <Switch value={isKids} onValueChange={toggleKids} trackColor={{ true: color, false: "#444" }} thumbColor="#fff" />
+              {IS_TIZEN ? (
+                <ActionButton icon={isKids ? "checkmark-circle" : "ellipse-outline"} label={isKids ? "Açık" : "Kapalı"} onPress={() => toggleKids(!isKids)} testID="profile-kids" />
+              ) : (
+                <Switch value={isKids} onValueChange={toggleKids} trackColor={{ true: color, false: "#444" }} thumbColor="#fff" />
+              )}
             </View>
             {isKids && (
               <>
@@ -478,25 +499,66 @@ export default function ProfileEdit() {
             </View>
           </Section>
 
-          {!isNew && profiles.length > 1 && (
-            <View style={styles.dangerZone}>
-              {confirmDelete ? (
-                <>
-                  <Text style={styles.rowTitle}>"{existing!.name}" silinsin mi?</Text>
-                  <Text style={styles.help}>Bu işlem geri alınamaz.</Text>
-                  <View style={styles.buttonRow}>
-                    <ActionButton icon="arrow-undo-outline" label="Vazgeç" onPress={() => setConfirmDelete(false)} />
-                    <ActionButton icon="trash-outline" label="Evet, sil" danger onPress={doDelete} />
-                  </View>
-                </>
-              ) : (
-                <ActionButton icon="trash-outline" label="Profili Sil" danger onPress={() => setConfirmDelete(true)} />
-              )}
-            </View>
-          )}
+          {!IS_TIZEN && danger}
         </View>
-      </ScrollView>
+  );
 
+  return (
+    <View style={styles.root}>
+      <LinearGradient
+        colors={[withAlpha(color, 0.28), withAlpha(color, 0.06), "transparent"]}
+        locations={[0, 0.4, 0.8]}
+        style={StyleSheet.absoluteFill}
+        pointerEvents="none"
+      />
+
+      {IS_TIZEN ? (
+        <View style={styles.tvRoot}>
+          <View style={[tvSide.column, styles.tvSide]} {...tvData({ tvside: "1" })}>
+            <Text style={tvSide.title}>{isNew ? "Profil Ekle" : "Profili Düzenle"}</Text>
+            {preview}
+            <ActionButton
+              icon="checkmark"
+              label={saving ? "Kaydediliyor…" : isNew ? "Oluştur" : "Bitti"}
+              onPress={isNew ? save : () => router.back()}
+              marks={{ tvactive: "1" }}
+              testID="profile-save"
+            />
+            {!isNew && <Text style={[styles.help, styles.tvHelp]}>Değişiklikler hemen kaydedilir.</Text>}
+            <View style={{ flex: 1 }} />
+            {danger}
+          </View>
+          <View style={{ flex: 1 }} {...tvData({ tvpane: "1" })}>
+            <ScrollView contentContainerStyle={styles.tvBody}>{form}</ScrollView>
+          </View>
+        </View>
+      ) : (
+        <>
+          <SafeAreaView edges={["top"]} style={styles.header}>
+            <Pressable onPress={() => router.back()} hitSlop={10} style={styles.iconBtn} focusable>
+              <Ionicons name="chevron-back" size={24} color="#fff" />
+            </Pressable>
+            <Text style={styles.headerTitle}>{isNew ? "Profil Ekle" : "Profili Düzenle"}</Text>
+            <Pressable
+              onPress={save}
+              disabled={saving}
+              focusable
+              style={({ focused, hovered }: any) => [styles.saveBtn, { backgroundColor: color }, (focused || hovered) && styles.saveBtnHover]}
+              testID="profile-save"
+            >
+              <Text style={styles.saveText}>{saving ? "Kaydediliyor…" : isNew ? "Oluştur" : "Kaydet"}</Text>
+            </Pressable>
+          </SafeAreaView>
+
+          <ScrollView contentContainerStyle={[styles.body, wide && styles.bodyWide]}>
+            {preview}
+
+            {form}
+          </ScrollView>
+        </>
+      )}
+
+      {IS_TIZEN && <SavedToast accentColor={color} />}
       {pinFlow && (
         <PinPad
           key={pinFlow.step}
@@ -516,7 +578,7 @@ export default function ProfileEdit() {
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <View style={styles.section}>
-      <Text style={styles.sectionTitle}>{title}</Text>
+      <Text style={styles.sectionTitle}>{title.toLocaleUpperCase("tr-TR")}</Text>
       {children}
     </View>
   );
@@ -527,14 +589,21 @@ function ActionButton({
   label,
   onPress,
   danger,
+  marks,
+  testID,
 }: {
   icon: React.ComponentProps<typeof Ionicons>["name"];
   label: string;
   onPress: () => void;
   danger?: boolean;
+  /** Samsung TV markers. */
+  marks?: Record<string, string>;
+  testID?: string;
 }) {
   return (
     <Pressable
+      testID={testID}
+      {...(marks ? tvData(marks) : null)}
       onPress={onPress}
       focusable
       style={({ focused, hovered }: any) => [
@@ -551,6 +620,10 @@ function ActionButton({
 
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: "#000" },
+  tvRoot: { flex: 1, flexDirection: "row" },
+  tvSide: { backgroundColor: "rgba(0,0,0,0.35)", paddingBottom: 48, gap: 12 },
+  tvHelp: { marginLeft: 16, fontSize: 16 },
+  tvBody: { paddingTop: 48, paddingHorizontal: 44, paddingBottom: 80, maxWidth: 1040 },
   header: { flexDirection: "row", alignItems: "center", gap: spacing.md, paddingHorizontal: spacing.lg, paddingVertical: spacing.sm },
   iconBtn: { width: 44, height: 44, borderRadius: 22, alignItems: "center", justifyContent: "center", backgroundColor: "rgba(255,255,255,0.08)" },
   headerTitle: { flex: 1, color: "#fff", fontSize: font.xl, fontWeight: "800" },
@@ -573,7 +646,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: "rgba(255,255,255,0.07)",
   },
-  sectionTitle: { color: colors.textMuted, fontSize: font.sm, fontWeight: "700", letterSpacing: 1, textTransform: "uppercase" },
+  sectionTitle: { color: colors.textMuted, fontSize: font.sm, fontWeight: "700", letterSpacing: 1 },
   input: {
     backgroundColor: "rgba(255,255,255,0.05)",
     borderRadius: 14,

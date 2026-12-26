@@ -1,7 +1,10 @@
-import React from "react";
+import { IS_TIZEN } from "@/src/tv/is-tizen";
+import { useArtworkAllowed } from "@/src/tv/nav-activity";
+import React, { useState } from "react";
 import { View, Text, StyleSheet, StyleProp, ViewStyle, TextStyle, ImageStyle } from "react-native";
 import { Image } from "expo-image";
 import { cleanChannelName } from "@/src/utils/clean-name";
+import { ownLogo } from "@/src/utils/generic-logos";
 import { buildLogoProxyUrl } from "@/src/utils/logo-proxy";
 
 // Deterministic, Netflix/Spotify-style color per channel name so channels
@@ -9,13 +12,13 @@ import { buildLogoProxyUrl } from "@/src/utils/logo-proxy";
 // instead of a plain grey "tv" icon.
 const PALETTE = ["#E53935", "#8E24AA", "#3949AB", "#00897B", "#43A047", "#FB8C00", "#6D4C41", "#546E7A", "#D81B60", "#1E88E5"];
 
-function colorForName(name: string) {
+export function channelColor(name: string) {
   let hash = 0;
   for (let i = 0; i < name.length; i++) hash = (hash * 31 + name.charCodeAt(i)) >>> 0;
   return PALETTE[hash % PALETTE.length];
 }
 
-function initialsForName(name: string) {
+export function channelInitials(name: string) {
   const clean = cleanChannelName(name || "").trim();
   const words = clean.split(/\s+/).filter(Boolean);
   if (words.length === 0) return "?";
@@ -25,7 +28,7 @@ function initialsForName(name: string) {
 
 export function ChannelAvatar({
   name,
-  logo,
+  logo: given,
   style,
   imageStyle,
   textStyle,
@@ -36,25 +39,30 @@ export function ChannelAvatar({
   imageStyle?: StyleProp<ImageStyle>;
   textStyle?: StyleProp<TextStyle>;
 }) {
-  if (logo) {
+  const allowed = useArtworkAllowed();
+  const logo = ownLogo(given);
+  const [failed, setFailed] = useState<string | null>(null);
+  if (logo && failed !== logo) {
+    if (!allowed) return <View style={imageStyle as StyleProp<ViewStyle>} />;
     const uri = buildLogoProxyUrl(logo) || logo;
     return (
       <Image cachePolicy="memory-disk"
         source={{ uri }}
         style={imageStyle}
         contentFit="contain"
-        transition={250}
+        transition={IS_TIZEN ? 0 : 250}
         // FlashList/FlatList recycle rows for perf - without a key tied to this
         // exact image, a failed/slow load on a recycled row can leave the
         // *previous* row's logo visible, looking like the wrong channel's logo.
         recyclingKey={uri}
+        onError={() => setFailed(logo)}
       />
     );
   }
   return (
-    <View style={[styles.badge, { backgroundColor: colorForName(name || "?") }, style]}>
+    <View style={[styles.badge, { backgroundColor: channelColor(name || "?") }, style]}>
       <Text style={[styles.badgeText, textStyle]} numberOfLines={1}>
-        {initialsForName(name)}
+        {channelInitials(name)}
       </Text>
     </View>
   );

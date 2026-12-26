@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<widget xmlns="http://www.w3.org/ns/widgets" xmlns:tizen="http://tizen.org/ns/widgets" id="http://lumio.app/tv" version="__VERSION__" viewmodes="maximized">
+  <tizen:application id="LumioIPTV1.lumio" package="LumioIPTV1" required_version="5.5"/>
+  <access origin="*" subdomains="true"/>
+  <content src="index.html"/>
+  <feature name="http://tizen.org/feature/screen.size.all"/>
+  <icon src="icon.png"/>
+  <name>Lumio IPTV</name>
+  <tizen:privilege name="http://tizen.org/privilege/internet"/>
+  <tizen:privilege name="http://tizen.org/privilege/application.launch"/>
+  <tizen:privilege name="http://tizen.org/privilege/tv.inputdevice"/>
+  <tizen:privilege name="http://tizen.org/privilege/websetting"/>
+  <tizen:profile name="tv-samsung"/>
+  <tizen:service id="LumioIPTV1.phone">
+    <tizen:content src="phone-service.js"/>
+    <tizen:name>Lumio Phone Input</tizen:name>
+    <tizen:icon src="icon.png"/>
+    <tizen:description>Typing from a phone on the home network</tizen:description>
+  </tizen:service>
+  <tizen:setting screen-orientation="landscape" context-menu="disable" background-support="disable" encryption="disable" install-location="auto" hwkey-event="enable"/>
+</widget>

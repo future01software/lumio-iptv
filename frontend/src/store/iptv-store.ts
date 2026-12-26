@@ -1,3 +1,5 @@
+import { IS_TIZEN } from "@/src/tv/is-tizen";
+import { idbCache } from "@/src/tv/idb-cache";
 import { create } from "zustand";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import * as FileSystem from "expo-file-system/legacy";
@@ -51,8 +53,10 @@ type ElectronCache = {
   cacheWrite: (key: string, data: string) => Promise<boolean>;
   cacheDelete: (key: string) => Promise<boolean>;
 };
-const electronCache: ElectronCache | null =
-  IS_WEB && typeof window !== "undefined" && (window as any).electronAPI?.cacheRead
+// The Samsung TV build has the same need and uses IndexedDB.
+const electronCache: ElectronCache | null = IS_TIZEN
+  ? idbCache
+  : IS_WEB && typeof window !== "undefined" && (window as any).electronAPI?.cacheRead
     ? (window as any).electronAPI
     : null;
 
@@ -139,6 +143,8 @@ type State = {
   pushRecent: (channelId: string) => Promise<void>;
   removeRecent: (channelId: string) => Promise<void>;
   removeHistory: (itemId: string) => Promise<void>;
+  clearRecents: () => Promise<void>;
+  clearHistory: () => Promise<void>;
   /** Settings > Advanced: drop the cached guide and re-fetch the list and guide from the source. */
   clearCaches: () => Promise<void>;
   toggleFavorite: (item: FavoriteItem) => Promise<void>;
@@ -433,6 +439,16 @@ setActive: async (cfg, parsed) => {
     const next = get().history.filter((h) => h.item_id !== itemId && !(seriesId && (h as any).series_id === seriesId));
     await AsyncStorage.setItem(profileKey(STORAGE_KEYS.history, get().activeProfileId), JSON.stringify(next));
     set({ history: next });
+  },
+
+  clearRecents: async () => {
+    await AsyncStorage.setItem(profileKey(STORAGE_KEYS.recentChannels, get().activeProfileId), "[]");
+    set({ recentChannels: [] });
+  },
+
+  clearHistory: async () => {
+    await AsyncStorage.setItem(profileKey(STORAGE_KEYS.history, get().activeProfileId), "[]");
+    set({ history: [] });
   },
 
   clearCaches: async () => {

@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { View, Text, StyleSheet, TouchableOpacity, FlatList, TextInput, Alert } from "react-native";
+import { View, Text, StyleSheet, TouchableOpacity, FlatList, TextInput, Alert, Platform } from "react-native";
 import { Image } from "expo-image";
 import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
@@ -8,6 +8,8 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { useIPTV } from "@/src/store/iptv-store";
 import { useTheme } from "@/src/store/theme-store";
 import { colors, spacing, radius, font } from "@/src/theme/tokens";
+import { IS_TIZEN } from "@/src/tv/is-tizen";
+import { tvContent, tvHeader, tvTitle } from "@/src/tv/page";
 import type { Collection } from "@/src/types/iptv";
 
 export default function Collections() {
@@ -20,6 +22,8 @@ export default function Collections() {
 
   const [creating, setCreating] = useState(false);
   const [name, setName] = useState("");
+  // Alert does nothing in the web builds (desktop, TV): there a second press confirms.
+  const [askDelete, setAskDelete] = useState<string | null>(null);
 
   async function confirmCreate() {
     if (!name.trim()) { setCreating(false); return; }
@@ -31,9 +35,9 @@ export default function Collections() {
 
   return (
     <View style={styles.root}>
-      <SafeAreaView edges={["top"]} style={styles.header}>
+      <SafeAreaView edges={["top"]} style={[styles.header, tvHeader]}>
         <TouchableOpacity onPress={() => router.back()} hitSlop={10}><Ionicons name="chevron-back" size={26} color="#fff" /></TouchableOpacity>
-        <Text style={styles.title}>Koleksiyonlar</Text>
+        <Text style={[styles.title, tvTitle]}>Koleksiyonlar</Text>
         <TouchableOpacity onPress={() => setCreating(true)} hitSlop={10} testID="collections-add">
           <Ionicons name="add" size={28} color={accentColor} />
         </TouchableOpacity>
@@ -63,7 +67,8 @@ export default function Collections() {
       <FlatList
         data={collections}
         keyExtractor={(c) => c.id}
-        contentContainerStyle={{ padding: spacing.lg, gap: spacing.md }}
+        contentContainerStyle={[{ padding: spacing.lg, gap: spacing.md }, tvContent]}
+        extraData={askDelete}
         renderItem={({ item, index }) => (
           <CollectionRow
             collection={item}
@@ -72,12 +77,16 @@ export default function Collections() {
             onPress={() => router.push({ pathname: "/collection/[id]", params: { id: item.id } })}
             onMoveUp={() => moveCollection(item.id, "up")}
             onMoveDown={() => moveCollection(item.id, "down")}
-            onDelete={() =>
-              Alert.alert("Koleksiyonu sil?", item.title, [
+            asking={askDelete === item.id}
+            onDelete={() => {
+              if (Platform.OS === "web") {
+                if (askDelete === item.id) removeCollection(item.id);
+                setAskDelete(askDelete === item.id ? null : item.id);
+              } else Alert.alert("Koleksiyonu sil?", item.title, [
                 { text: "Vazgeç", style: "cancel" },
                 { text: "Sil", style: "destructive", onPress: () => removeCollection(item.id) },
-              ])
-            }
+              ]);
+            }}
           />
         )}
         ListEmptyComponent={
@@ -93,8 +102,8 @@ export default function Collections() {
   );
 }
 
-function CollectionRow({ collection, isFirst, isLast, onPress, onMoveUp, onMoveDown, onDelete }: {
-  collection: Collection; isFirst: boolean; isLast: boolean;
+function CollectionRow({ collection, isFirst, isLast, asking, onPress, onMoveUp, onMoveDown, onDelete }: {
+  collection: Collection; isFirst: boolean; isLast: boolean; asking: boolean;
   onPress: () => void; onMoveUp: () => void; onMoveDown: () => void; onDelete: () => void;
 }) {
   const cover = collection.items.find((i) => i.logo)?.logo;
@@ -111,14 +120,15 @@ function CollectionRow({ collection, isFirst, isLast, onPress, onMoveUp, onMoveD
         <Text style={styles.rowTitle} numberOfLines={1}>{collection.title}</Text>
         <Text style={styles.rowSub}>{collection.items.length} öğe</Text>
       </View>
-      <View style={{ flexDirection: "row", gap: 4 }}>
+      <View style={{ flexDirection: "row", gap: IS_TIZEN ? 26 : 4, marginRight: IS_TIZEN ? 10 : 0 }}>
         <TouchableOpacity onPress={onMoveUp} disabled={isFirst} hitSlop={8} style={{ opacity: isFirst ? 0.3 : 1 }}>
           <Ionicons name="chevron-up" size={20} color="#fff" />
         </TouchableOpacity>
         <TouchableOpacity onPress={onMoveDown} disabled={isLast} hitSlop={8} style={{ opacity: isLast ? 0.3 : 1 }}>
           <Ionicons name="chevron-down" size={20} color="#fff" />
         </TouchableOpacity>
-        <TouchableOpacity onPress={onDelete} hitSlop={8} style={{ marginLeft: 8 }}>
+        <TouchableOpacity onPress={onDelete} hitSlop={8} style={{ marginLeft: 8, flexDirection: "row", alignItems: "center", gap: 6 }} testID={`collection-delete-${collection.id}`}>
+          {asking && <Text style={{ color: colors.error, fontSize: font.sm, fontWeight: "700" }}>Silmek için tekrar bas</Text>}
           <Ionicons name="trash-outline" size={20} color={colors.error} />
         </TouchableOpacity>
       </View>

@@ -247,6 +247,7 @@ function xtreamVods(c: Creds, vodCats: any[], vodStreams: any[]): Movie[] {
         url: movieUrl(c, s.stream_id, s.container_extension),
         year: s.year ? String(s.year) : null,
         rating: s.rating ? String(s.rating) : null,
+        added: Number(s.added) || null,
       }) as Movie,
   );
 }
@@ -258,6 +259,8 @@ function xtreamSeries(serCats: any[], serStreams: any[]): Series[] {
     name: s.name || "Adsız",
     logo: s.cover || null,
     group: cats[String(s.category_id ?? "")] || "Kategorisiz",
+    rating: s.rating ? String(s.rating) : null,
+    added: Number(s.last_modified) || null,
     episodes: [],
   }));
 }

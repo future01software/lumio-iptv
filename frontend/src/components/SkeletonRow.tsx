@@ -16,7 +16,7 @@ export function SkeletonRow({ itemWidth, count = 8, aspectRatio = 2 / 3 }: { ite
   return (
     <Animated.View style={[styles.row, animatedStyle]} accessibilityRole="progressbar">
       {Array.from({ length: count }, (_, i) => (
-        <View key={i} style={[styles.card, { width: itemWidth, aspectRatio }]} />
+        <View key={i} style={[styles.card, { width: itemWidth, height: itemWidth / aspectRatio }]} />
       ))}
     </Animated.View>
   );

@@ -1,3 +1,4 @@
+import { IS_TIZEN } from "@/src/tv/is-tizen";
 import React, { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import {
   View,
@@ -21,9 +22,11 @@ import { prettyGroup } from "@/src/components/PhoneCategoryBar";
 import { useIPTV, currentEPG, getEpgNow } from "@/src/store/iptv-store";
 import { useProfiles } from "@/src/store/profile-store";
 import { useI18n } from "@/src/store/i18n-store";
+import { arrangeGroups } from "@/src/store/list-prefs-store";
 import { filterChannels } from "@/src/utils/content-filter";
 import { sortLiveGroups } from "@/src/utils/sort-groups";
 import { cleanChannelName } from "@/src/utils/clean-name";
+import { TvChannelPanel } from "@/src/tv/TvChannelPanel";
 import { glassPanel } from "./styles";
 import { spacing, font, radius } from "@/src/theme/tokens";
 import type { Channel, EPGProgram } from "@/src/types/iptv";
@@ -38,6 +41,8 @@ export type ChannelsDrawerVariant = "side" | "strip" | "sheet";
 type Props = {
   visible: boolean;
   open: boolean;
+  /** Category the viewer opened the channel from (Samsung TV). */
+  group?: string;
   onToggle: () => void;
   onClose: () => void;
   channels: Channel[];
@@ -49,6 +54,7 @@ type Props = {
 
 const ALL = "all";
 const FAVS = "favs";
+const NONE: Channel[] = [];
 
 /** Groups, filter and search shared by all three layouts. */
 function useChannelBrowser(channels: Channel[], selectedId: string | undefined, open: boolean) {
@@ -59,7 +65,7 @@ function useChannelBrowser(channels: Channel[], selectedId: string | undefined, 
 
   const groups = useMemo(() => {
     const live = sortLiveGroups(playlist?.groups.live || [], playlist?.channels || []);
-    return [ALL, FAVS, ...live];
+    return [ALL, FAVS, ...arrangeGroups("live", live)];
   }, [playlist]);
 
   const [group, setGroup] = useState(ALL);
@@ -106,9 +112,9 @@ function groupLabel(g: string, t: (k: string) => string) {
   return g === ALL ? t("live.all") : g === FAVS ? t("live.favorites") : prettyGroup(g);
 }
 
-function useCloseOnBack(open: boolean, onClose: () => void) {
+export function useCloseOnBack(open: boolean, onClose: () => void) {
   useEffect(() => {
-    if (!open || Platform.OS === "web") return;
+    if (!open || (Platform.OS === "web" && !IS_TIZEN)) return;
     const sub = BackHandler.addEventListener("hardwareBackPress", () => {
       onClose();
       return true;
@@ -119,6 +125,7 @@ function useCloseOnBack(open: boolean, onClose: () => void) {
 
 export function PlayerChannelsDrawer(props: Props) {
   if (!props.visible) return null;
+  if (IS_TIZEN) return <TvSidePanel {...props} />;
   if (props.variant === "strip") return <ChannelStrip {...props} />;
   if (props.variant === "sheet") return <ChannelSheet {...props} />;
   return <ChannelSidePanel {...props} />;
@@ -381,6 +388,35 @@ function ChannelSidePanel({ open, onToggle, onClose, channels, selectedId, onSel
 const CARD_WIDTH = 240;
 const CARD_GAP = 14;
 
+/** The row of cards on its own, starting at the current channel. */
+function StripList({ list, selectedIndex, selectedId, accentColor, onSelect }: {
+  list: Channel[]; selectedIndex: number; selectedId?: string; accentColor: string; onSelect: (c: Channel) => void;
+}) {
+  const startIndex = Math.max(0, selectedIndex);
+  return (
+    <FlatList
+      horizontal
+      data={list}
+      keyExtractor={(c) => String(c.id)}
+      showsHorizontalScrollIndicator={false}
+      contentContainerStyle={styles.stripList}
+      getItemLayout={(_, index) => ({ length: CARD_WIDTH + CARD_GAP, offset: (CARD_WIDTH + CARD_GAP) * index, index })}
+      initialScrollIndex={startIndex}
+      initialNumToRender={8}
+      windowSize={5}
+      renderItem={({ item, index }) => (
+        <StripCard
+          item={item}
+          selected={String(item.id) === String(selectedId)}
+          accentColor={accentColor}
+          onSelect={onSelect}
+          preferFocus={index === startIndex}
+        />
+      )}
+    />
+  );
+}
+
 const StripCard = React.memo(function StripCard({ item, selected, accentColor, onSelect, preferFocus }: {
   item: Channel;
   selected: boolean;
@@ -393,6 +429,7 @@ const StripCard = React.memo(function StripCard({ item, selected, accentColor, o
     <Pressable
       focusable
       hasTVPreferredFocus={preferFocus}
+      {...(preferFocus ? ({ dataSet: { tvfocus: "1" } } as any) : null)}
       onPress={() => onSelect(item)}
       style={({ focused }: any) => [
         styles.card,
@@ -417,6 +454,12 @@ const StripCard = React.memo(function StripCard({ item, selected, accentColor, o
   );
 });
 
+function TvSidePanel({ open, onClose, channels, selectedId, onSelect, accentColor, group }: Props) {
+  useCloseOnBack(open, onClose);
+  if (!open) return null;
+  return <TvChannelPanel key={group} channels={channels} selectedId={selectedId} openedGroup={group} accentColor={accentColor} onSelect={onSelect} />;
+}
+
 function ChannelStrip({ open, onToggle, onClose, channels, selectedId, onSelect, accentColor }: Props) {
   const browser = useChannelBrowser(channels, selectedId, open);
   useCloseOnBack(open, onClose);
@@ -427,7 +470,7 @@ function ChannelStrip({ open, onToggle, onClose, channels, selectedId, onSelect,
   return (
     <View style={styles.stripOverlay} pointerEvents="box-none">
       <Pressable style={styles.backdrop} onPress={onClose} focusable={false} />
-      <View style={styles.strip} testID="player-channels-strip">
+      <View style={styles.strip} testID="player-channels-strip" {...({ dataSet: { tvscope: "1" } } as any)}>
         <View style={styles.stripChips}>
           <CategoryChips
             groups={browser.groups}

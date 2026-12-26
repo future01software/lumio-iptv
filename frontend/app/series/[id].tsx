@@ -1,4 +1,6 @@
-import React, { useEffect, useMemo, useState } from "react";
+import { focusLate } from "@/src/tv/spatial-nav";
+import { IS_TIZEN } from "@/src/tv/is-tizen";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Dimensions, ActivityIndicator, Pressable, FlatList, Platform } from "react-native";
 import { Image } from "expo-image";
 import { LinearGradient } from "expo-linear-gradient";
@@ -125,6 +127,15 @@ export default function SeriesDetail() {
 
   const seasons = useMemo(() => Array.from(new Set(episodes.map((e) => e.season))).sort((a, b) => a - b), [episodes]);
   const seasonEps = useMemo(() => episodes.filter((e) => e.season === activeSeason), [episodes, activeSeason]);
+  // Samsung TV: start on the first episode, not on the buttons above it.
+  const firstEpisodeId = seasonEps[0]?.id;
+  const placedFocus = useRef(false);
+  useEffect(() => {
+    if (!IS_TIZEN || !firstEpisodeId || placedFocus.current) return;
+    placedFocus.current = true;
+    const timer = setTimeout(() => focusLate(`[data-testid="episode-${firstEpisodeId}"]`, /^series-/), 80);
+    return () => clearTimeout(timer);
+  }, [firstEpisodeId]);
 
   if (!seriesObj) {
     return (
@@ -382,7 +393,7 @@ function EpisodeRow({ ep, seriesLogo, accentColor, resumeAt, onPlay }: { ep: Ser
         <Text style={[styles.epTitle, focused && { color: accentColor }]} numberOfLines={2}>{ep.episode}. {ep.title}</Text>
         <Text style={styles.epSub}>S{ep.season} · E{ep.episode}{resumeAt > 0 ? ` · Resume ${Math.floor(resumeAt / 60)}m` : ""}{dl?.status === "completed" ? " · Downloaded" : dl ? ` · ${percent}%` : ""}</Text>
       </View>
-      {!dl && Platform.OS === "web" && (
+      {!dl && Platform.OS === "web" && !IS_TIZEN && (
         <Ionicons name="cloud-offline-outline" size={22} color={colors.border} testID={`ep-download-unsupported-${ep.id}`} />
       )}
       {!dl && Platform.OS !== "web" && (

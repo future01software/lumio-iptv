@@ -1,3 +1,4 @@
+import { IS_TIZEN } from "@/src/tv/is-tizen";
 import { Platform } from "react-native";
 
 /**
@@ -13,6 +14,7 @@ export type VoiceSession = {
 };
 
 export function isVoiceSearchSupported(): boolean {
+  if (IS_TIZEN) return false; // the constructor exists there but apps get no microphone
   if (Platform.OS === "web") {
     if (typeof window === "undefined") return false;
     const w: any = window;

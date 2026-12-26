@@ -1,0 +1,96 @@
+import { useCallback, useEffect, useRef, useState } from "react";
+
+// Samsung TV: typing on a phone instead of with the remote. The page the phone opens comes
+// from tizen/phone-service.js, which runs on the TV itself.
+
+const LOCAL = "http://127.0.0.1:8097/tv";
+const SERVICE = "LumioIPTV1.phone";
+const LETTERS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+
+export type PhoneField = {
+  name: string; label: string; value?: string; placeholder?: string; secret?: boolean; url?: boolean;
+  /** Fields with a group are shown under a tab of that name, one group at a time. */
+  group?: string;
+};
+export type PhoneRequest = {
+  title: string; fields: PhoneField[];
+  /** Send while typing (search) instead of with a button. */
+  live?: boolean;
+};
+
+/** The session in use; a new one, on whichever screen, takes over from the one before. */
+let active = 0;
+
+const post = (path: string, data?: unknown) => fetch(`${LOCAL}/${path}`, { method: "POST", body: JSON.stringify(data ?? {}) });
+const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+function launchService() {
+  const t = (window as any).tizen;
+  try {
+    t?.application.launchAppControl(new t.ApplicationControl("http://tizen.org/appcontrol/operation/pick"), SERVICE, () => {}, () => {});
+  } catch {}
+}
+
+function newCode() {
+  return Array.from(crypto.getRandomValues(new Uint8Array(6)), (b) => LETTERS[b % LETTERS.length]).join("");
+}
+
+/**
+ * `start` makes the address for the phone (null while it is being made, "" if it can't be).
+ * Values come in through `onValues`: once, or for a live request until the screen closes.
+ */
+export function usePhoneInput(request: PhoneRequest, onValues: (values: Record<string, string>) => void) {
+  const [open, setOpen] = useState(false);
+  const [address, setAddress] = useState<string | null>(null);
+  const run = useRef(0);
+  const latest = useRef({ request, onValues });
+  latest.current = { request, onValues };
+
+  const stop = useCallback(() => {
+    const own = !!run.current && active === run.current;
+    run.current = 0;
+    setOpen(false);
+    if (!own) return;
+    active = 0;
+    post("close").catch(() => {});
+  }, []);
+  useEffect(() => stop, [stop]);
+
+  const start = useCallback(async () => {
+    const id = (run.current = active = Date.now());
+    const mine = () => run.current === id && active === id;
+    const { request: r } = latest.current;
+    const code = newCode();
+    setAddress(null);
+    setOpen(true);
+    let at: { address: string | null; port: number } | null = null;
+    for (let i = 0; i < 24 && mine() && !at; i++) {
+      // Now and then again: the service of an earlier session may just have been closing.
+      if (i % 8 === 0) launchService();
+      at = await post("open", { code, ...r }).then((x) => x.json()).catch(() => null);
+      if (!at) await wait(400);
+    }
+    if (!mine()) return;
+    setAddress(at?.address ? `http://${at.address}:${at.port}/${code}` : "");
+    if (!at?.address) return;
+    let failed = 0;
+    while (mine() && failed < 5) {
+      const got = await post("next").then((x) => (x.ok ? x.json() : Promise.reject())).catch(() => null);
+      if (!mine()) return;
+      if (!got) {
+        failed++;
+        await wait(500);
+        continue;
+      }
+      failed = 0;
+      if (!got.values) continue;
+      setOpen(false);
+      if (!r.live) stop();
+      latest.current.onValues(got.values);
+      if (!r.live) return;
+    }
+    if (mine()) setAddress("");
+  }, [stop]);
+
+  return { open, address, start, stop };
+}

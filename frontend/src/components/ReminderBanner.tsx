@@ -1,3 +1,4 @@
+import { tvFocus } from "@/src/tv/tv-focus";
 import React, { useEffect } from "react";
 import { View, Text, StyleSheet, Platform } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
@@ -76,7 +77,7 @@ export function ReminderBanner() {
         </View>
         <View style={styles.actions}>
           <FocusPressable
-            hasTVPreferredFocus={Platform.isTV}
+            hasTVPreferredFocus={Platform.isTV} {...tvFocus(true)}
             onPress={() => watch(r)}
             style={({ focused }: any) => [styles.btn, { backgroundColor: accentColor }, focused && styles.btnFocused]}
             testID="reminder-watch"

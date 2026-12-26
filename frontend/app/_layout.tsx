@@ -1,3 +1,4 @@
+import "@/src/tv/setup";
 import { Stack, useSegments } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
 import { useCallback, useEffect, useState } from "react";
@@ -19,6 +20,8 @@ import { useTheme } from "@/src/store/theme-store";
 import { usePlayerSettings } from "@/src/store/player-settings-store";
 import { AppLockScreen } from "@/src/components/AppLockScreen";
 import { AnimatedIntro } from "@/src/components/AnimatedIntro";
+import { TizenIntro } from "@/src/tv/TizenIntro";
+import { IS_TIZEN } from "@/src/tv/is-tizen";
 import { TitleBar } from "@/src/components/TitleBar";
 import { UpdatePrompt } from "@/src/components/UpdatePrompt";
 import { ReminderBanner } from "@/src/components/ReminderBanner";
@@ -204,9 +207,12 @@ export default function RootLayout() {
         {appReady && locked && <AppLockScreen />}
 
         {/* Cinematic Animated Intro layered on top - renders immediately */}
-        {!introFinished && (
-          <AnimatedIntro isAppReady={appReady && firstScreenMounted} onFinish={finishIntro} />
-        )}
+        {!introFinished &&
+          (IS_TIZEN ? (
+            <TizenIntro isAppReady={appReady && firstScreenMounted} onFinish={finishIntro} />
+          ) : (
+            <AnimatedIntro isAppReady={appReady && firstScreenMounted} onFinish={finishIntro} />
+          ))}
       </SafeAreaProvider>
     </GestureHandlerRootView>
   );

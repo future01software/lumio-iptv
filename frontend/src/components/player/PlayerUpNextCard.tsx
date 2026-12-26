@@ -1,3 +1,4 @@
+import { tvFocus } from "@/src/tv/tv-focus";
 import React from "react";
 import { View, Text, StyleSheet, Pressable, Platform } from "react-native";
 import { BlurView } from "expo-blur";
@@ -60,7 +61,7 @@ export function PlayerUpNextCard({ episode, fallbackLogo, countdown, countdownTo
           onPress={onPlay}
           focusable
           // @ts-ignore - TV only
-          hasTVPreferredFocus={Platform.isTV}
+          hasTVPreferredFocus={Platform.isTV} {...tvFocus(true)}
           style={({ focused, hovered }: any) => [styles.playBtn, (focused || hovered) && styles.playBtnFocus]}
           testID="player-up-next-play"
         >

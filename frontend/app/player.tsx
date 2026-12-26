@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { View, Text, StyleSheet, TouchableOpacity, StatusBar, Platform, Pressable, AppState } from "react-native";
+import { View, Text, StyleSheet, TouchableOpacity, StatusBar, Platform, Pressable, AppState, BackHandler } from "react-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useVideoPlayer, VideoView, isPictureInPictureSupported } from "expo-video";
 import { Ionicons } from "@expo/vector-icons";
@@ -8,10 +8,17 @@ import { GestureDetector, Gesture } from "react-native-gesture-handler";
 import Animated, { useAnimatedStyle, useSharedValue, runOnJS } from "react-native-reanimated";
 
 import { useIPTV } from "@/src/store/iptv-store";
+import { arrangeItems, useListPrefs } from "@/src/store/list-prefs-store";
+import { clockText } from "@/src/utils/clock";
+import { IS_TIZEN } from "@/src/tv/is-tizen";
+import { setPlayerNav } from "@/src/tv/spatial-nav";
 import { useI18n } from "@/src/store/i18n-store";
 import { useTheme } from "@/src/store/theme-store";
 import { usePlayerSettings, type BufferSize } from "@/src/store/player-settings-store";
 import { withLiveFormat, isTsStream } from "@/src/utils/live-format";
+import { hlsBufferConfig, tsReserveSeconds } from "@/src/utils/live-buffer";
+import { closeStream, offerStream, takeStream, type LiveStream } from "@/src/tv/video-handoff";
+import { returnToGuide } from "@/src/tv/live-return";
 import { createTsPlayer } from "@/src/services/tsPlayer";
 import { setDisplayFrameRate, resetDisplayFrameRate } from "@/src/services/display-mode";
 import { useResponsive } from "@/src/hooks/use-responsive";
@@ -23,12 +30,16 @@ import { PlayerControlBar } from "@/src/components/player/PlayerControlBar";
 import type { MoreMenuAction } from "@/src/components/player/PlayerMoreMenu";
 import { PlayerBufferingOverlay } from "@/src/components/player/PlayerBufferingOverlay";
 import { PlayerTracksPanel } from "@/src/components/player/PlayerTracksPanel";
-import { PlayerChannelsDrawer, type ChannelsDrawerVariant } from "@/src/components/player/PlayerChannelsDrawer";
+import { PlayerChannelsDrawer, useCloseOnBack, type ChannelsDrawerVariant } from "@/src/components/player/PlayerChannelsDrawer";
+import { TvInfoBar, type InfoRow } from "@/src/tv/TvInfoBar";
+import { ALL, FAVS, RECENT } from "@/src/tv/TvChannelPanel";
+import { useProfiles } from "@/src/store/profile-store";
+import { filterChannels } from "@/src/utils/content-filter";
 import { volumeIcon } from "@/src/components/player/PlayerControlBar";
 import { PlayerEpisodesPanel } from "@/src/components/player/PlayerEpisodesPanel";
 import { PlayerUpNextCard } from "@/src/components/player/PlayerUpNextCard";
 import { useSeriesEpisodes } from "@/src/store/series-episodes-store";
-import type { SeriesEpisode } from "@/src/types/iptv";
+import type { Channel, SeriesEpisode } from "@/src/types/iptv";
 import { kindLabel } from "@/src/utils/kind-label";
 import { useChromecast } from "@/src/hooks/use-chromecast";
 import { createRecoveringHls, readStreamStats, type StreamStats } from "@/src/services/recoveringHls";
@@ -146,30 +157,11 @@ type WebVideoHandle = {
   pause: () => void;
   seekBy: (delta: number) => number;
   setPlaybackRate: (rate: number) => void;
+  /** Samsung TV: hands the running channel to the guide's preview. False if there is nothing to hand over. */
+  handOver: () => boolean;
+  stats: () => StreamStats | null;
 };
 
-// liveSyncDurationCount = how many segments behind the live edge to sit. IPTV
-// streams aren't LL-HLS, so hugging the edge (lowLatencyMode) just leaves no
-// cushion and stutters; 3-4 segments back is what keeps playback smooth.
-//
-// maxBufferLength is deliberately deep for live: some providers publish segments
-// in bursts (two at once) and drop old ones from a short window just as fast. With
-// only ~18s buffered, the player hadn't fetched a segment yet when it left the
-// playlist, leaving a 10s hole: a freeze, then a skip, about once a minute.
-//
-// Some providers also publish faster than real time (measured: ~1.17x), so a
-// player at 1x drifts further behind and content has to go eventually.
-// liveMaxLatencyDurationCount makes that one clean jump back to the live sync
-// point, well before the drift would outrun the buffer and open holes again
-// (holes need latency > maxBufferLength + playlist window).
-const HLS_BUFFER_PRESETS = {
-  small: { backBufferLength: 12, maxBufferLength: 45, maxMaxBufferLength: 60, liveSyncDurationCount: 3, liveMaxLatencyDurationCount: 7 },
-  normal: { backBufferLength: 30, maxBufferLength: 90, maxMaxBufferLength: 120, liveSyncDurationCount: 3, liveMaxLatencyDurationCount: 10 },
-  // "Kesintisiz": play ~45 s behind the live edge. Some providers publish nothing for
-  // 12-15 s at a time (measured on a real account); starting this far back keeps that
-  // much video in hand. Seconds, not segment counts (hls.js rejects mixing the two).
-  large: { backBufferLength: 60, maxBufferLength: 150, maxMaxBufferLength: 180, maxBufferSize: 120 * 1000 * 1000, liveSyncDuration: 45, liveMaxLatencyDuration: 120 },
-} as const;
 
 // Native (ExoPlayer via expo-video) buffering, modelled on NuvioTV's defaults:
 // start playing after ~3s, keep 45s ahead for VOD, and in "large" (Nuvio's
@@ -204,22 +196,6 @@ const VLC_CACHING_PRESETS = {
   large: { network: 4000, live: 4000, file: 2000 },
 } as const;
 
-// "Özel" playback mode: the user picks how many seconds of video to keep in hand.
-// Each engine gets the closest equivalent of that reserve.
-function hlsBufferConfig(size: BufferSize, sec: number) {
-  if (size !== "custom") return HLS_BUFFER_PRESETS[size];
-  // Seconds, not segment counts. The live delay is still capped by the provider's
-  // playlist window; hls.js clamps it.
-  return {
-    backBufferLength: 30,
-    maxBufferLength: Math.max(60, sec * 2),
-    maxMaxBufferLength: Math.max(90, sec * 2 + 30),
-    maxBufferSize: (sec > 30 ? 120 : 60) * 1000 * 1000,
-    liveSyncDuration: sec,
-    liveMaxLatencyDuration: Math.max(sec + 30, Math.round(sec * 2.5)),
-  };
-}
-
 function nativeBufferOptions(live: boolean, size: BufferSize, sec: number) {
   if (size !== "custom") return NATIVE_BUFFER_PRESETS[live ? "live" : "vod"][size];
   return {
@@ -233,11 +209,6 @@ function vlcCaching(size: BufferSize, sec: number) {
   if (size !== "custom") return VLC_CACHING_PRESETS[size];
   const ms = Math.min(60, sec) * 1000;
   return { network: ms, live: ms, file: Math.max(500, ms / 2) };
-}
-
-/** Seconds a live TS stream collects before it starts (desktop mpegts.js path). */
-function tsReserveSeconds(size: BufferSize, sec: number) {
-  return size === "custom" ? sec : size === "large" ? 30 : size === "normal" ? 4 : 0;
 }
 
 // Chromium reports every direct-play failure as "no supported source", which
@@ -269,6 +240,13 @@ async function diagnoseDirectPlayFailure(src: string): Promise<string> {
     return "İçeriğe ulaşılamadı. İnternet bağlantını ya da sağlayıcının durumunu kontrol et.";
   }
 }
+
+/** Pauses before each attempt to take up a dropped film again. */
+const REJOIN_WAITS_MS = [1000, 3000, 6000, 12000, 20000];
+/** ...and no new attempt later than this (one attempt can take 30 s to fail by itself). */
+const REJOIN_LIMIT_MS = 45000;
+/** Seconds without any new data before a film counts as dropped. Slow providers need up to 20. */
+const QUIET_LIMIT_S = 30;
 
 const WebHlsVideo = React.forwardRef<WebVideoHandle, {
   src: string;
@@ -316,8 +294,14 @@ const WebHlsVideo = React.forwardRef<WebVideoHandle, {
     return () => clearInterval(id);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [!!onStats, src]);
+  const ownRef = useRef<HTMLVideoElement | null>(null);
+  /** The one playing: our own, or one taken over from the guide's preview. */
   const videoRef = useRef<HTMLVideoElement | null>(null);
+  const boxRef = useRef<HTMLDivElement | null>(null);
+  const handOverRef = useRef<(() => boolean) | null>(null);
   const directPlayRef = useRef(false);
+  /** Samsung TV: hls.js gave up on this channel, so the TV's built-in HLS player has it. */
+  const nativeLiveRef = useRef(false);
   // True while hls.js drives the element; its errors are then handled by createRecoveringHls.
   const hlsActiveRef = useRef(false);
   // Re-applied on source change too: the element is keyed by URL.
@@ -328,12 +312,63 @@ const WebHlsVideo = React.forwardRef<WebVideoHandle, {
     v.muted = muted;
   }, [volume, muted, src]);
   const failureReportedRef = useRef(false);
+  // Films and episodes: a dropped connection is taken up again where it stopped, instead of
+  // ending in an error. (Live streams have their own recovery in hls.js / mpegts.js.)
+  const lastTimeRef = useRef(0);
+  const rejoin = useRef({ tries: 0, since: 0, dropped: 0, timer: null as ReturnType<typeof setTimeout> | null }).current;
+  /** Where to continue after reconnecting; time updates are ignored until it is reached. */
+  const rejoinAtRef = useRef<number | null>(null);
+  const rejoinVod = React.useCallback(() => {
+    const video = videoRef.current;
+    if (!video || kind === "live" || !lastTimeRef.current) return false;
+    if (rejoin.timer) return true;
+    if (!rejoin.tries) rejoin.dropped = Date.now();
+    if (rejoin.tries >= REJOIN_WAITS_MS.length || Date.now() - rejoin.dropped > REJOIN_LIMIT_MS) return false;
+    const paused = rejoinAtRef.current === null && video.paused;
+    rejoinAtRef.current = lastTimeRef.current;
+    onBuffering(true);
+    rejoin.timer = setTimeout(() => {
+      rejoin.timer = null;
+      rejoin.since = Date.now();
+      video.src = src;
+      video.load();
+      if (!paused) video.play().catch(() => {}); // a failure comes back through onError
+    }, REJOIN_WAITS_MS[rejoin.tries++]);
+    return true;
+  }, [kind, onBuffering, rejoin, src]);
+  // A connection can also go quiet without an error: no progress and nothing new loaded.
+  useEffect(() => {
+    if (kind === "live") return;
+    let seen = "";
+    let quiet = 0;
+    const id = setInterval(() => {
+      const v = videoRef.current;
+      if (!v || !directPlayRef.current || !lastTimeRef.current || rejoin.timer || (v.paused && rejoinAtRef.current === null) || v.ended) {
+        quiet = 0;
+        return;
+      }
+      const now = `${v.currentTime}|${v.buffered.length ? v.buffered.end(v.buffered.length - 1) : 0}`;
+      quiet = now === seen ? quiet + 5 : 0;
+      seen = now;
+      if (quiet < QUIET_LIMIT_S) return;
+      quiet = 0;
+      if (!rejoinVod()) reportDirectFailureRef.current();
+    }, 5000);
+    return () => {
+      clearInterval(id);
+      if (rejoin.timer) clearTimeout(rejoin.timer);
+      rejoin.timer = null;
+    };
+  }, [kind, rejoin, rejoinVod]);
+  const reportDirectFailureRef = useRef<() => void>(() => {});
   const reportDirectFailure = React.useCallback(async () => {
+    if (rejoinVod()) return;
     if (failureReportedRef.current) return;
     failureReportedRef.current = true;
     onBuffering(false);
     onError(await diagnoseDirectPlayFailure(src));
-  }, [onBuffering, onError, src]);
+  }, [onBuffering, onError, rejoinVod, src]);
+  reportDirectFailureRef.current = reportDirectFailure;
 
   React.useImperativeHandle(ref, () => ({
     play: () => {
@@ -351,16 +386,70 @@ const WebHlsVideo = React.forwardRef<WebVideoHandle, {
     setPlaybackRate: (rate: number) => {
       if (videoRef.current) videoRef.current.playbackRate = rate;
     },
+    handOver: () => handOverRef.current?.() ?? false,
+    stats: () => readStreamStats(videoRef.current),
   }), [onError]);
 
+  const eventsRef = useRef<Record<string, (event: any) => void>>({});
+  const lookRef = useRef({ volume, muted });
+  lookRef.current = { volume, muted };
   useEffect(() => {
-    const video = videoRef.current;
+    const taken = IS_TIZEN && src ? takeStream(src) : null;
+    const video = (videoRef.current = taken?.stream.video ?? ownRef.current);
     if (!video || !src) return;
     const media = video;
 
     let hls: any = null;
     let cancelled = false;
+    let handedOver = false;
+    const link: LiveStream["link"] = taken?.stream.link ?? { onFatal: () => {} };
+    link.onFatal = onFatal;
+    if (IS_TIZEN && kind === "live") {
+      handOverRef.current = () => {
+        if (!hls || media.readyState < 2) return false;
+        handedOver = true;
+        const engine = hls;
+        offerStream({ src, video: media, link, destroy: () => engine.destroy() });
+        return true;
+      };
+    }
+    function onFatal(message: string) {
+      hlsActiveRef.current = false;
+      // The TV's own HLS player also decodes what MSE can't (e.g. MPEG-2 audio).
+      if (IS_TIZEN && !isTsStream(src) && !cancelled) {
+        nativeLiveRef.current = true;
+        try { hls?.destroy?.(); } catch {}
+        hls = null;
+        attachSource();
+        return;
+      }
+      onBuffering(false);
+      onError(message);
+    }
     failureReportedRef.current = false;
+    if (taken) {
+      hls = taken.stream;
+      hlsActiveRef.current = true;
+      ownRef.current!.style.display = "none";
+      media.volume = Math.min(1, Math.max(0, lookRef.current.volume));
+      media.muted = lookRef.current.muted;
+      // React listens on its own element only.
+      const names = Object.keys(eventsRef.current) as (keyof typeof eventsRef.current)[];
+      const listeners = names.map((n) => [n.slice(2).toLowerCase(), (e: Event) => eventsRef.current[n](e)] as const);
+      listeners.forEach(([n, fn]) => media.addEventListener(n, fn));
+      taken.moveInto(boxRef.current!);
+      onBuffering(media.readyState < 3);
+      onPlayingChange(!media.paused);
+      onReady();
+      return () => {
+        cancelled = true;
+        hlsActiveRef.current = false;
+        handOverRef.current = null;
+        listeners.forEach(([n, fn]) => media.removeEventListener(n, fn));
+        if (!handedOver) closeStream(taken.stream);
+        if (ownRef.current) ownRef.current.style.display = "";
+      };
+    }
     onBuffering(true);
     // Settings > Canlı yayın formatı: TS. One continuous stream, remuxed by mpegts.js.
     const isLiveTs = kind === "live" && isTsStream(src);
@@ -382,15 +471,11 @@ const WebHlsVideo = React.forwardRef<WebVideoHandle, {
             src,
             reserveSec: tsReserveSeconds(bufferSize, bufferSeconds),
             autoPlay,
-            onFatal: (message) => {
-              hlsActiveRef.current = false;
-              onBuffering(false);
-              onError(message);
-            },
+            onFatal: (message) => link.onFatal(message),
           });
           if (cancelled) ts.destroy();
           else hls = ts;
-        } else if (isDirectPlay || (canNativeHls && isSafariOrIOS)) {
+        } else if (isDirectPlay || nativeLiveRef.current || (canNativeHls && isSafariOrIOS && !IS_TIZEN)) {
           media.src = src;
           media.load();
           if (autoPlay && !cancelled) {
@@ -419,11 +504,7 @@ const WebHlsVideo = React.forwardRef<WebVideoHandle, {
                 media.play().catch(e => console.warn("HLS Play error", e));
               }
             },
-            onFatal: (message) => {
-              hlsActiveRef.current = false;
-              onBuffering(false);
-              onError(message);
-            },
+            onFatal: (message) => link.onFatal(message),
           });
         }
       } catch (err: any) {
@@ -440,6 +521,8 @@ const WebHlsVideo = React.forwardRef<WebVideoHandle, {
     attachSource();
 
     return () => {
+      handOverRef.current = null;
+      if (handedOver) return;
       cancelled = true;
       hlsActiveRef.current = false;
       try { hls?.destroy?.(); } catch {}
@@ -449,6 +532,8 @@ const WebHlsVideo = React.forwardRef<WebVideoHandle, {
         media.load();
       } catch {}
     };
+    // onPlayingChange and onReady are only used when a stream is taken over.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [autoPlay, bufferSize, bufferSeconds, kind, onBuffering, onError, src, reportDirectFailure]);
 
   const objectFit =
@@ -456,35 +541,33 @@ const WebHlsVideo = React.forwardRef<WebVideoHandle, {
     resizeMode === "cover" ? "cover" :
     "contain";
 
-  return React.createElement("video", {
-    ref: videoRef,
-    playsInline: true,
-    controls: false,
-    muted,
-    style: {
-      position: "absolute",
-      inset: 0,
-      width: "100%",
-      height: "100%",
-      backgroundColor: "#000",
-      objectFit,
-    },
+  // A taken-over element isn't React's: keep its fit in step by hand (after it has landed too).
+  useEffect(() => {
+    const v = videoRef.current;
+    if (!v || v === ownRef.current) return;
+    v.style.objectFit = objectFit;
+    const t = setTimeout(() => { v.style.objectFit = objectFit; }, 400);
+    return () => clearTimeout(t);
+  }, [objectFit, src]);
+
+  const events = {
     onCanPlay: () => {
       onBuffering(false);
       onReady();
     },
-    onLoadedData: () => {
-      onBuffering(false);
+    onLoadedData: (event: any) => {
+      if (canGoOn(event)) onBuffering(false);
       onReady();
     },
     onLoadedMetadata: (event: any) => {
       // Resume (continue watching / episode switch). The component is keyed by
       // URL, so this runs once per source.
       const el = event?.currentTarget as HTMLVideoElement | undefined;
-      if (el && kind !== "live" && startAt > 0 && isFinite(el.duration)) {
-        try { el.currentTime = Math.min(startAt, Math.max(0, el.duration - 1)); } catch {}
+      const from = rejoinAtRef.current ?? startAt;
+      if (el && kind !== "live" && from > 0 && isFinite(el.duration)) {
+        try { el.currentTime = Math.min(from, Math.max(0, el.duration - 1)); } catch {}
       }
-      onBuffering(false);
+      if (canGoOn(event)) onBuffering(false);
       onReady();
     },
     onPlaying: () => {
@@ -495,8 +578,16 @@ const WebHlsVideo = React.forwardRef<WebVideoHandle, {
     onPause: () => onPlayingChange(false),
     onWaiting: () => onBuffering(true),
     onTimeUpdate: (event: any) => {
+      const at = event.currentTarget.currentTime || 0;
+      if (rejoinAtRef.current !== null) {
+        if (at < rejoinAtRef.current - 2 || event.currentTarget.readyState < 3) return;
+        rejoinAtRef.current = null;
+      }
+      // Half a minute of steady playing: the next drop gets all its attempts again.
+      if (rejoin.tries && Date.now() - rejoin.since > 30000) rejoin.tries = 0;
+      if (kind !== "live" && !event.currentTarget.seeking) lastTimeRef.current = at;
       onBuffering(false);
-      onTimeUpdate(event.currentTarget.currentTime || 0);
+      onTimeUpdate(at);
     },
     onDurationChange: (event: any) => onDurationChange(event.currentTarget.duration || 0),
     onError: () => {
@@ -509,7 +600,12 @@ const WebHlsVideo = React.forwardRef<WebVideoHandle, {
       onBuffering(false);
       onError("Canlı yayın açılamadı. Kaynak, tarayıcının CORS engeline takılıyor olabilir.");
     },
-  });
+  };
+  eventsRef.current = events;
+
+  const fill = { position: "absolute", top: 0, left: 0, width: "100%", height: "100%", backgroundColor: "#000" } as const;
+  return React.createElement("div", { ref: boxRef, style: fill },
+    React.createElement("video", { ref: ownRef, playsInline: true, controls: false, muted, style: { ...fill, objectFit }, ...events }));
 });
 WebHlsVideo.displayName = "WebHlsVideo";
 
@@ -532,6 +628,12 @@ function PlayerInfoLabel({ title, subtitle }: { title: string; subtitle?: string
   );
 }
 const INFO_LABEL_MS = 5000;
+
+/**
+ * The first frame can arrive many seconds before there is enough video to play. On Samsung
+ * TV keep the loading sign until then; without it the film looked frozen.
+ */
+const canGoOn = (event: any) => !IS_TIZEN || (event?.currentTarget?.readyState ?? 0) >= 3;
 
 /**
  * "Yayın bilgisi" panel: resolution, codec, fps, bitrate and buffer health, same facts as
@@ -567,7 +669,7 @@ function PlayerClock() {
   }, []);
   return (
     <View pointerEvents="none" style={clockStyles.wrap} testID="player-clock">
-      <Text style={clockStyles.text}>{time.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</Text>
+      <Text style={clockStyles.text}>{clockText(time)}</Text>
     </View>
   );
 }
@@ -585,14 +687,16 @@ const clockStyles = StyleSheet.create({
 
 export default function Player() {
   const router = useRouter();
-  const { url: rawUrl, title, kind, itemId, position, logo, seriesId } = useLocalSearchParams<{
-    url: string; title: string; kind: "live" | "movie" | "series"; itemId: string; position?: string; logo?: string; seriesId?: string;
+  const { url: rawUrl, title, kind, itemId, position, logo, seriesId, group: openedGroup } = useLocalSearchParams<{
+    url: string; title: string; kind: "live" | "movie" | "series"; itemId: string; position?: string; logo?: string; seriesId?: string; group?: string;
   }>();
   const upsertHistory = useIPTV((s) => s.upsertHistory);
   const playlist = useIPTV((s) => s.playlist);
   const pushRecent = useIPTV((s) => s.pushRecent);
   const { t } = useI18n();
   const { accentColor } = useTheme();
+  // Only for moving on to the next episode. What the viewer opened always starts: with the
+  // setting off it used to sit on its first frame and look frozen.
   const autoplaySetting = usePlayerSettings((s) => s.autoplay);
   const resumeSetting = usePlayerSettings((s) => s.resume);
   const bufferSizeSetting = usePlayerSettings((s) => s.bufferSize);
@@ -610,18 +714,48 @@ export default function Player() {
   const [streamStats, setStreamStats] = useState<StreamStats | null>(null);
   const playlistName = useIPTV((s) => (s.config as any)?.name || "");
 
-  const liveChannels = playlist?.channels || [];
+  const listPrefs = useListPrefs();
+  // Without the hidden ones; `listPrefs` is what arrangeItems reads.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const liveChannels = useMemo(() => arrangeItems("live", playlist?.channels || []), [playlist, listPrefs]);
   const currentIdx = kind === "live" ? liveChannels.findIndex((c) => c.id === itemId) : -1;
+
+  // Samsung TV: Left/Right and CH+/- stay in the category being watched, in its order.
+  const favorites = useIPTV((s) => s.favorites);
+  const blockedWords = useProfiles((s) => s.active())?.blockedKeywords;
+  const currentGroup = liveChannels[currentIdx]?.group;
+  const inFavorites = openedGroup === FAVS && !!favorites[String(itemId)];
+  const zapList = useMemo(() => {
+    if (!IS_TIZEN || kind !== "live") return liveChannels;
+    const all = filterChannels(liveChannels, blockedWords || []);
+    if (openedGroup === ALL) return all;
+    return all.filter((c) => (inFavorites ? favorites[c.id] : c.group === currentGroup));
+  }, [liveChannels, kind, blockedWords, openedGroup, inFavorites, favorites, currentGroup]);
+  // Where the last press led, so that quick presses each count before the screen has caught up.
+  const zapAt = useRef(String(itemId));
+  useEffect(() => { zapAt.current = String(itemId); }, [itemId]);
 
   function zapChannel(delta: number) {
     if (kind !== "live" || currentIdx < 0) return;
-    const next = liveChannels[(currentIdx + delta + liveChannels.length) % liveChannels.length];
+    const at = zapList.findIndex((c) => String(c.id) === zapAt.current);
+    const next = zapList[(Math.max(0, at) + delta + zapList.length) % zapList.length];
     if (!next) return;
+    zapAt.current = String(next.id);
     pushRecent(next.id);
     router.setParams({ url: next.url, title: next.name, kind: "live", itemId: next.id, logo: next.logo || "" });
   }
 
   const isLive = kind === "live";
+
+  /** Samsung TV: Back on a channel opens the guide on that channel, wherever it was opened from. */
+  function backToGuide() {
+    const ch = liveChannels[currentIdx];
+    // A recorded programme (catch-up) goes back to where it was picked, like a film.
+    if (!ch || ch.url !== rawUrl) return router.back();
+    webVideoRef.current?.handOver();
+    returnToGuide(ch.id);
+    router.dismissTo("/live");
+  }
 
   // Series context for the episodes panel and up-next. seriesId comes from the
   // series page / continue-watching; older links without it fall back to looking
@@ -681,11 +815,13 @@ export default function Player() {
     if (!isLive && startAt > 0) {
       try { p.currentTime = startAt; } catch {}
     }
-    if (autoplaySetting) p.play();
+    p.play();
   });
 
-  const [showControls, setShowControls] = useState(true);
-  const [isPlaying, setIsPlaying] = useState(autoplaySetting);
+  const [showControls, changeControls] = useState(!(IS_TIZEN && isLive));
+  // Live channels on a Samsung TV have the info bar (TvInfoBar) instead of this button bar.
+  const setShowControls: typeof changeControls = (v) => { if (!(IS_TIZEN && isLive)) changeControls(v); };
+  const [isPlaying, setIsPlaying] = useState(true);
   const [duration, setDuration] = useState(0);
   const [current, setCurrent] = useState(startAt);
   // Up-next (Nuvio NextEpisodeAutoPlay): card appears in the last 30s; with
@@ -700,6 +836,8 @@ export default function Player() {
   const [retryCount, setRetryCount] = useState(0);
   const [showTracks, setShowTracks] = useState(false);
   const [showZapping, setShowZapping] = useState(false);
+  /** Samsung TV: what is open then. OK: the channel list; Down: the info bar; Up: its buttons. */
+  const [tvPart, setTvPart] = useState<"list" | "recent" | InfoRow>("list");
   const hlsRetryRef = useRef(false);
   // First-frame watchdog (NuvioTV PlayerFirstFrameWatchdogPolicy): some TV boxes
   // report readyToPlay but never actually start. If we meant to autoplay and the
@@ -731,7 +869,7 @@ export default function Player() {
   // Settings > Oynatıcı (Android): "vlc" always plays on LibVLC.
   const preferVlc = Platform.OS === "android" && !!VLCPlayer && playerEngineSetting === "vlc";
   const [useNativeCodecPlayer, setUseNativeCodecPlayer] = useState(preferVlc);
-  const [vlcPaused, setVlcPaused] = useState(!autoplaySetting);
+  const [vlcPaused, setVlcPaused] = useState(false);
   // TV: pressing HOME only backgrounds the app, and both players kept going (picture
   // gone, sound and network still running behind the launcher). Pause on background.
   useEffect(() => {
@@ -833,7 +971,7 @@ export default function Player() {
     setCurrent(0);
     setDuration(0);
     setVlcSeek(0);
-    setIsPlaying(autoplaySetting);
+    setIsPlaying(true);
     loadSourceAndPlay(next);
   }, [url, loadSourceAndPlay]);
 
@@ -972,7 +1110,7 @@ export default function Player() {
               setError(null);
             }
 
-            if (status === "readyToPlay" && autoplaySetting && !userPausedRef.current) {
+            if (status === "readyToPlay" && !userPausedRef.current) {
               if (watchdogTimerRef.current) clearTimeout(watchdogTimerRef.current);
               watchdogTimerRef.current = setTimeout(() => {
                 try {
@@ -1055,7 +1193,7 @@ export default function Player() {
         if (watchdogTimerRef.current) clearTimeout(watchdogTimerRef.current);
       } catch {}
     };
-  }, [player, t, isLive, url, loadSourceAndPlay, isWebPlayer, autoplaySetting]);
+  }, [player, t, isLive, url, loadSourceAndPlay, isWebPlayer]);
 
   // Resume / save history. The interval used to depend on `current`, so every
   // time update (several per second) reset it and it never fired during
@@ -1097,6 +1235,11 @@ export default function Player() {
     return () => hideTimerRef.current && clearTimeout(hideTimerRef.current);
   }, [showControls, showTracks, showZapping, showMoreMenu]);
 
+  const closeTv = React.useCallback(() => setShowZapping(false), []);
+  function openTv(part: typeof tvPart) {
+    setTvPart(part);
+    setShowZapping(true);
+  }
   function toggleChannels() {
     setShowZapping((prev) => {
       const next = !prev;
@@ -1274,6 +1417,13 @@ export default function Player() {
     handleDpadHorizontal,
     handleDpadCenter,
     togglePlay,
+    toggleChannels,
+    openTv,
+    backToGuide,
+    showEpisodes,
+    error,
+    isPlaying,
+    upNext: shouldShowUpNext,
   });
   useEffect(() => {
     tvRefs.current = {
@@ -1289,6 +1439,13 @@ export default function Player() {
       handleDpadHorizontal,
       handleDpadCenter,
       togglePlay,
+      toggleChannels,
+      openTv,
+      backToGuide,
+      showEpisodes,
+      error,
+      isPlaying,
+      upNext: shouldShowUpNext,
     };
   });
 
@@ -1333,11 +1490,75 @@ export default function Player() {
     return () => window.removeEventListener("wheel", onWheel);
   }, [isWebPlayer, showEpisodes, showZapping, showTracks, showMoreMenu]);
 
+  // Samsung TV: while the controls are hidden the player owns the arrows; once they show,
+  // src/tv/spatial-nav.ts moves focus between the buttons.
+  useEffect(() => {
+    if (!IS_TIZEN) return;
+    setPlayerNav({
+      suspended: () => {
+        const r = tvRefs.current;
+        return !r.showControls && !r.showZapping && !r.showTracks && !r.showMoreMenu && !r.showEpisodes && !r.error && !r.isLocked && !r.upNext;
+      },
+      onActivity: () => {
+        const r = tvRefs.current;
+        if (r.showControls && !r.showZapping && !r.showEpisodes) r.scheduleHide();
+      },
+    });
+    return () => setPlayerNav(null);
+  }, []);
+  function onTvKey(e: KeyboardEvent, refs: any) {
+    // The channel list took this OK and has just closed.
+    const used = e.defaultPrevented;
+    // Channel + / -, play/pause and the seek keys work whatever is on screen.
+    if (e.keyCode === 427) return refs.zapChannel(1);
+    if (e.keyCode === 428) return refs.zapChannel(-1);
+    const media = [10252, 415, 19, 413].includes(e.keyCode);
+    if (media && refs.isLive && !refs.showZapping && !refs.isLocked && !refs.error) refs.openTv("buttons");
+    if (e.keyCode === 10252) return refs.togglePlay();
+    if (e.keyCode === 415) return refs.isPlaying ? undefined : refs.togglePlay();
+    if (e.keyCode === 19 || e.keyCode === 413) return refs.isPlaying ? refs.togglePlay() : undefined;
+    if (e.keyCode === 417) return refs.seekBy(30);
+    if (e.keyCode === 412) return refs.seekBy(-30);
+    if (refs.isLocked || refs.showControls || refs.showZapping || refs.showEpisodes || refs.error || refs.upNext) return;
+    if (e.key === "ArrowRight" || e.key === "ArrowLeft") {
+      e.preventDefault();
+      if (refs.isLive && e.repeat) return; // a held key would run through the channels
+      refs.handleDpadHorizontal(e.key === "ArrowRight" ? "right" : "left");
+    } else if ((e.key === "ArrowDown" || e.key === "ArrowUp") && refs.isLive) {
+      e.preventDefault();
+      refs.openTv(e.key === "ArrowDown" ? "channels" : "buttons");
+    } else if (e.key === "Enter" && refs.isLive) {
+      e.preventDefault();
+      if (!e.repeat && !used) refs.openTv("list");
+    } else if (e.key === "Enter" || e.key === "ArrowUp" || e.key === "ArrowDown") {
+      e.preventDefault();
+      refs.handleDpadCenter();
+    }
+  }
+  useEffect(() => {
+    if (!IS_TIZEN) return;
+    const sub = BackHandler.addEventListener("hardwareBackPress", () => {
+      const r: any = tvRefs.current;
+      if (r.showEpisodes) setShowEpisodes(false);
+      else if (r.showTracks) setShowTracks(false);
+      else if (r.showMoreMenu) setShowMoreMenu(false);
+      else if (r.isLive && !r.isLocked) r.backToGuide();
+      else if (r.showControls && !r.error) setShowControls(false);
+      else return false;
+      return true;
+    });
+    return () => sub.remove();
+  }, []);
+
   // Web / Electron: global arrow keys — reveal controls first, then seek/zap.
   useEffect(() => {
     if (Platform.OS !== "web" || typeof window === "undefined") return;
     const onKeyDown = (e: KeyboardEvent) => {
       const refs = tvRefs.current;
+      if (IS_TIZEN) {
+        onTvKey(e, refs);
+        return;
+      }
       if (refs.isLocked || refs.showTracks || refs.showZapping || refs.showMoreMenu) return;
 
       if (e.key === "ArrowRight" || e.key === "MediaFastForward") {
@@ -1443,7 +1664,7 @@ export default function Player() {
       key: "lock",
       icon: "lock-closed-outline",
       label: t("player.lock"),
-      onPress: () => { setIsLocked(true); setShowControls(false); },
+      onPress: () => { setIsLocked(true); setShowControls(false); if (IS_TIZEN) setShowZapping(false); },
       testID: "player-lock",
     });
     items.push({
@@ -1475,6 +1696,14 @@ export default function Player() {
     return items;
   }, [isLive, canShowTracks, canUsePip, speed, sleepMinutes, title, kind, t, episodes.length, isTV, resizeMode, showStatsSetting]);
 
+  function selectChannel(item: Channel) {
+    setShowZapping(false);
+    pushRecent(item.id);
+    router.setParams({ url: item.url, title: item.name, kind: "live", itemId: item.id, logo: item.logo || "" });
+  }
+  const infoOpen = IS_TIZEN && isLive && showZapping && currentIdx >= 0 && (tvPart === "channels" || tvPart === "buttons");
+  useCloseOnBack(infoOpen, closeTv);
+
   return (
     <View style={styles.root}>
       <GestureDetector gesture={tap}>
@@ -1490,7 +1719,7 @@ export default function Player() {
               src={buildWebVideoUrl(String(url || ""), kind)}
               kind={kind}
               resizeMode={videoFit}
-              autoPlay={autoplaySetting}
+              autoPlay
               startAt={startAt}
               volume={volume}
               muted={muted}
@@ -1559,9 +1788,9 @@ export default function Player() {
         </View>
       </GestureDetector>
 
-      {showClockSetting && !showControls && <PlayerClock />}
+      {showClockSetting && !showControls && !(IS_TIZEN && showZapping) && <PlayerClock />}
       {showStatsSetting && <StreamStatsPanel stats={streamStats} accentColor={accentColor} raised={showControls} />}
-      {showInfoLabelSetting && !showControls && (
+      {showInfoLabelSetting && !showControls && !(IS_TIZEN && showZapping) && (
         // Keyed by title: a channel switch remounts it, so the name shows again.
         <PlayerInfoLabel
           key={String(title || "")}
@@ -1594,7 +1823,11 @@ export default function Player() {
       )}
 
       {buffering && !error && !cast.casting && (
-        <PlayerBufferingOverlay logo={(logo as string) || null} title={String(title || "")} />
+        <PlayerBufferingOverlay
+          logo={(logo as string) || null}
+          title={isLive ? cleanChannelName(String(title || "")) : String(title || "")}
+          number={isLive ? liveChannels[currentIdx]?.number : null}
+        />
       )}
 
       {error && (
@@ -1667,9 +1900,9 @@ export default function Player() {
             isLive={isLive}
             kind={kind}
             resizeMode={resizeMode}
-            onBack={() => router.back()}
+            onBack={() => (IS_TIZEN && isLive ? backToGuide() : router.back())}
             onToggleResize={toggleResizeMode}
-            onToggleFullscreen={Platform.OS === "web" ? toggleAppFullscreen : undefined}
+            onToggleFullscreen={Platform.OS === "web" && !IS_TIZEN ? toggleAppFullscreen : undefined}
             onAirPlayUnavailable={() => showToast("AirPlay: open iOS Control Center → Screen Mirroring, then pick your Apple TV.")}
             onCastUnavailable={() => showToast(isCastNativeAvailable ? "Yakında yayın yapılabilecek cihaz bulunamadı." : "Chromecast bu sürümde kullanılamıyor.")}
             isCastNativeAvailable={isCastNativeAvailable}
@@ -1708,7 +1941,7 @@ export default function Player() {
             moreOpen={showMoreMenu}
             onToggleMore={() => setShowMoreMenu((v) => !v)}
             volume={
-              isWebPlayer
+              isWebPlayer && !IS_TIZEN
                 ? {
                     value: volume,
                     muted,
@@ -1744,19 +1977,34 @@ export default function Player() {
         accentColor={accentColor}
       />
 
+      {infoOpen && (
+        <TvInfoBar
+          channel={liveChannels[currentIdx]}
+          channels={liveChannels}
+          group={openedGroup}
+          start={tvPart as InfoRow}
+          accentColor={accentColor}
+          isPlaying={isPlaying}
+          actions={secondaryActions.filter((a) => a.key !== "channels" && a.key !== "info")}
+          readStats={() => webVideoRef.current?.stats() ?? null}
+          onTogglePlay={togglePlay}
+          onZap={zapChannel}
+          onSelect={selectChannel}
+          onGuide={backToGuide}
+          onHistory={() => openTv("recent")}
+          onClose={() => setShowZapping(false)}
+        />
+      )}
       <PlayerChannelsDrawer
         visible={isLive}
-        open={showZapping}
+        open={showZapping && !infoOpen}
         onToggle={toggleChannels}
         onClose={() => setShowZapping(false)}
         channels={liveChannels}
         variant={channelsVariant}
+        group={tvPart === "recent" ? RECENT : openedGroup}
         selectedId={String(itemId || "")}
-        onSelect={(item) => {
-          setShowZapping(false);
-          pushRecent(item.id);
-          router.setParams({ url: item.url, title: item.name, kind: "live", itemId: item.id, logo: item.logo || "" });
-        }}
+        onSelect={selectChannel}
         accentColor={accentColor}
       />
     </View>

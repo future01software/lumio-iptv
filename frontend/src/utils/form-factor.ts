@@ -1,10 +1,11 @@
 import { Platform } from "react-native";
 import * as Device from "expo-device";
+import { IS_TIZEN } from "@/src/tv/is-tizen";
 
 /** Desktop: Electron EXE, native Windows/macOS, or non-mobile web browser. */
 export function isDesktopEnvironment(): boolean {
   if (Platform.OS === "windows" || Platform.OS === "macos") return true;
-  if (Platform.OS !== "web" || typeof window === "undefined") return false;
+  if (IS_TIZEN || Platform.OS !== "web" || typeof window === "undefined") return false;
 
   const ua = window.navigator.userAgent.toLowerCase();
   if (/electron/i.test(ua)) return true;
@@ -25,9 +26,9 @@ function looksLikeTvHardware(name: string): boolean {
   );
 }
 
-/** Apple TV, Android TV, Fire TV, etc. — not phones/tablets. */
+/** Apple TV, Android TV, Fire TV, Samsung TV, etc. — not phones/tablets. */
 export function isNativeTVSync(): boolean {
-  if ((Platform as any).isTV === true) return true;
+  if (IS_TIZEN || (Platform as any).isTV === true) return true;
   if (Platform.OS === "android") {
     const model = Device.modelName || "";
     const product = Device.productName || "";

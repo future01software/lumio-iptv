@@ -1,0 +1,14 @@
+<!-- Opening animation (TV version of src/components/AnimatedIntro.tsx). It is on screen before the
+     app's script is read, and only animates transform/opacity, so the GPU keeps it smooth while the
+     TV's slow CPU is busy starting the app. src/tv/TizenIntro.tsx plays the exit. -->
+<style>
+  #lumio-intro { position: fixed; top: 0; left: 0; right: 0; bottom: 0; z-index: 9999; background: #000; display: flex; align-items: center; justify-content: center; will-change: opacity; }
+  #lumio-intro i { display: block; width: 44px; height: 172px; background: #E50914; box-shadow: 0 0 30px rgba(229, 9, 20, 0.6); will-change: transform, opacity; animation: lumio-in 1.1s cubic-bezier(0.16, 1, 0.3, 1) both; }
+  #lumio-intro.out { pointer-events: none; animation: lumio-fade 0.4s linear 0.4s both; }
+  #lumio-intro.out i { animation: lumio-zoom 0.8s cubic-bezier(0.7, 0, 0.84, 0) both; }
+  @keyframes lumio-in { from { opacity: 0; transform: scale(0.5); } to { opacity: 1; transform: scale(1); } }
+  @keyframes lumio-zoom { 0% { opacity: 1; transform: scale(1); } 70% { opacity: 1; } 100% { opacity: 0; transform: scale(35); } }
+  @keyframes lumio-fade { from { opacity: 1; } to { opacity: 0; } }
+</style>
+<div id="lumio-intro"><i></i></div>
+<script>try { if (sessionStorage.getItem("lumio.introShown") === "1") document.getElementById("lumio-intro").remove(); } catch (e) {}</script>

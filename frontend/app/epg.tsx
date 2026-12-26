@@ -6,21 +6,17 @@ import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
 
+import { tvHeader, tvTitle } from "@/src/tv/page";
 import { useIPTV, getEpgNow } from "@/src/store/iptv-store";
 import { colors, spacing, radius, font } from "@/src/theme/tokens";
 import { useTheme } from "@/src/store/theme-store";
 import { withAlpha } from "@/src/utils/color";
 import { useReminders, reminderId } from "@/src/store/reminders-store";
+import { clockText } from "@/src/utils/clock";
+import { usePlayerSettings } from "@/src/store/player-settings-store";
 import { FocusPressable } from "@/src/components/FocusPressable";
 
-function fmtTime(iso: string) {
-  try {
-    const d = new Date(iso);
-    return d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hour12: false });
-  } catch {
-    return "";
-  }
-}
+const fmtTime = clockText;
 
 export default function EPG() {
   const { accentColor } = useTheme();
@@ -41,10 +37,10 @@ export default function EPG() {
 
   return (
     <View style={styles.root}>
-      <SafeAreaView edges={["top"]} style={styles.header}>
+      <SafeAreaView edges={["top"]} style={[styles.header, tvHeader]}>
         <View style={styles.topRow}>
           <TouchableOpacity onPress={() => router.back()} hitSlop={10}><Ionicons name="chevron-back" size={26} color="#fff" /></TouchableOpacity>
-          <Text style={styles.title}>TV Guide</Text>
+          <Text style={[styles.title, tvTitle]}>Yayın Akışı</Text>
           <TouchableOpacity onPress={() => loadEPG()} testID="epg-refresh">
             <Ionicons name="refresh" size={22} color="#fff" />
           </TouchableOpacity>
@@ -63,12 +59,12 @@ export default function EPG() {
       ) : epgLoading && channelsWithEpg.length === 0 ? (
         <View style={styles.empty}>
           <ActivityIndicator color={accentColor} size="large" />
-          <Text style={styles.emptyText}>Loading EPG…</Text>
+          <Text style={styles.emptyText}>Yayın akışı yükleniyor…</Text>
         </View>
       ) : channelsWithEpg.length === 0 ? (
         <View style={styles.empty}>
           <Ionicons name="information-circle-outline" size={48} color={colors.textMuted} />
-          <Text style={styles.emptyText}>No EPG programs matched your channels.</Text>
+          <Text style={styles.emptyText}>Yayın akışı kanallarınla eşleşmedi.</Text>
           <TouchableOpacity style={[styles.btn, { backgroundColor: accentColor }]} onPress={() => loadEPG()}><Text style={styles.btnText}>Tekrar Dene</Text></TouchableOpacity>
         </View>
       ) : (
@@ -89,6 +85,7 @@ const MemoizedEPGRow = React.memo(EPGRow);
 
 function EPGRow({ item, epgByChannel, router, pushRecent }: any) {
   const { accentColor } = useTheme();
+  usePlayerSettings((s) => s.clock24);
   const progs = epgByChannel[item.epg_channel_id || ""] || [];
   const now = getEpgNow();
   const upcoming = progs.filter((p: any) => p.stop > now).slice(0, 8);

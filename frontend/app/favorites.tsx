@@ -8,13 +8,21 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { useIPTV } from "@/src/store/iptv-store";
 import { colors, spacing, radius, font } from "@/src/theme/tokens";
 import { useTheme } from "@/src/store/theme-store";
+import { IS_TIZEN } from "@/src/tv/is-tizen";
+import { TvLibrary } from "@/src/tv/TvLibrary";
 
 const { width } = Dimensions.get("window");
-const COL = 3;
+const COL = Math.max(3, Math.floor(width / 200));
 const GAP = spacing.md;
 const ITEM_W = (width - spacing.lg * 2 - GAP * (COL - 1)) / COL;
 
 export default function Favorites() {
+  const { tab } = useLocalSearchParams<{ tab?: string }>();
+  if (IS_TIZEN) return <TvLibrary initial={tab === "history" || tab === "watchlist" ? tab : "favorites"} />;
+  return <FavoritesPage />;
+}
+
+function FavoritesPage() {
   const { accentColor } = useTheme();
   const router = useRouter();
   const params = useLocalSearchParams<{ tab?: string }>();
@@ -63,7 +71,7 @@ export default function Favorites() {
             style={{ width: ITEM_W }}
             onPress={() => {
               if (item.kind === "movie") router.push({ pathname: "/movie/[id]", params: { id: item.item_id } });
-              else if (item.kind === "series") router.push({ pathname: "/series/[id]", params: { id: item.item_id } });
+              else if (item.kind === "series") router.push({ pathname: "/series/[id]", params: { id: (item as any).series_id || item.item_id } });
               else if (item.url) router.push({ pathname: "/player", params: { url: item.url, title: item.name, kind: "live", itemId: item.item_id, logo: item.logo || "" } });
             }}
             testID={`fav-item-${item.item_id}`}

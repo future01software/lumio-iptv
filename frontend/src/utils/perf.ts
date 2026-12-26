@@ -1,6 +1,7 @@
 import { Platform } from "react-native";
 import * as Device from "expo-device";
 import * as SecureStore from "expo-secure-store";
+import { IS_TIZEN } from "@/src/tv/is-tizen";
 
 /**
  * "Light mode" for low-end Android devices (typically 1-2 GB TV boxes with Cortex-A35/A53
@@ -13,7 +14,7 @@ const LOW_RAM_BYTES = 3 * 1024 * 1024 * 1024;
 
 /** What the device would get without a user choice. */
 export const AUTO_LOW_END: boolean =
-  Platform.OS === "android" && !!Device.totalMemory && Device.totalMemory < LOW_RAM_BYTES;
+  IS_TIZEN || (Platform.OS === "android" && !!Device.totalMemory && Device.totalMemory < LOW_RAM_BYTES);
 
 /**
  * Settings > Advanced > Performance mode. Read synchronously at startup because LOW_END
@@ -59,6 +60,8 @@ export function imageTransition(ms: number): number {
  * ~200dp card on a 1080p TV.
  */
 export function posterUri(uri?: string | null): string | null | undefined {
+  // Some lists give the address of the picture folder only, without a picture.
+  if (uri && /image\.tmdb\.org\/t\/p\/[^/]*\/?$/.test(uri)) return null;
   if (!LOW_END || !uri) return uri;
   return uri.replace(/(image\.tmdb\.org\/t\/p\/)[^/]+\//, "$1w342/");
 }

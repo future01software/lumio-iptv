@@ -1,3 +1,4 @@
+import { IS_TIZEN } from "@/src/tv/is-tizen";
 import React, { useState } from "react";
 import { View, Text, StyleSheet, TouchableOpacity, ScrollView, Platform, Pressable } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
@@ -18,7 +19,7 @@ export default function More() {
   const { isDesktop } = useResponsive();
   // Desktop: "Daha" is Nuvio's settings root - categories on the left, content
   // on the right, with the app rail still visible.
-  if (isDesktop) return <SettingsView embedded />;
+  if (isDesktop || IS_TIZEN) return <SettingsView embedded />;
   return <MoreMobile />;
 }
 
@@ -74,7 +75,7 @@ function MoreMobile() {
           <Row icon="bookmark" label="İzleme Listesi" onPress={() => router.push("/favorites?tab=watchlist")} testID="more-watchlist" accentColor={accentColor} />
           <Row icon="folder" label={`Koleksiyonlar (${collectionsCount})`} onPress={() => router.push("/collections")} testID="more-collections" accentColor={accentColor} />
           <Row icon="time" label={`${t("more.history")} (${histCount})`} onPress={() => router.push("/favorites?tab=history")} testID="more-history" accentColor={accentColor} />
-          <Row icon="cloud-download" label={`${t("more.downloads")} (${downloadsCount})`} onPress={() => router.push("/downloads")} testID="more-downloads" accentColor={accentColor} />
+          {!IS_TIZEN && <Row icon="cloud-download" label={`${t("more.downloads")} (${downloadsCount})`} onPress={() => router.push("/downloads")} testID="more-downloads" accentColor={accentColor} />}
           <Row icon="people" label={t("more.profiles")} onPress={() => router.push("/profiles")} testID="more-profiles" accentColor={accentColor} />
           <Row icon="calendar" label={t("more.epg")} onPress={() => router.push("/epg")} testID="more-epg" accentColor={accentColor} />
           <Row icon="grid" label="Çoklu Ekran" onPress={() => router.push("/multiview")} testID="more-multiview" accentColor={accentColor} />

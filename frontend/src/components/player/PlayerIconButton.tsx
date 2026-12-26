@@ -71,6 +71,7 @@ export function PlayerIconButton({
       testID={testID}
       focusable={!disabled}
       hasTVPreferredFocus={hasTVPreferredFocus}
+      {...(hasTVPreferredFocus ? ({ dataSet: { tvfocus: "1" } } as any) : null)}
       style={[
         styles.square,
         { width: boxSize, height: boxSize },

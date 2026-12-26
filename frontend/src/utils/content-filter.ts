@@ -1,4 +1,5 @@
 import type { Channel, Movie, Series, ParsedPlaylist } from "@/src/types/iptv";
+import { arrangeItems } from "@/src/store/list-prefs-store";
 
 /**
  * Returns true if the item matches any blocked keyword.
@@ -14,17 +15,21 @@ export function isBlocked(item: { name: string; group?: string | null }, blocked
   return false;
 }
 
+// Screens using these also subscribe to useListPrefs, so they follow what the viewer hides.
 export function filterChannels(list: Channel[], blocked: string[]) {
-  if (!blocked?.length) return list;
-  return list.filter((c) => !isBlocked(c, blocked));
+  const shown = arrangeItems("live", list);
+  if (!blocked?.length) return shown;
+  return shown.filter((c) => !isBlocked(c, blocked));
 }
 export function filterMovies(list: Movie[], blocked: string[]) {
-  if (!blocked?.length) return list;
-  return list.filter((m) => !isBlocked(m, blocked));
+  const shown = arrangeItems("movie", list);
+  if (!blocked?.length) return shown;
+  return shown.filter((m) => !isBlocked(m, blocked));
 }
 export function filterSeries(list: Series[], blocked: string[]) {
-  if (!blocked?.length) return list;
-  return list.filter((s) => !isBlocked(s, blocked));
+  const shown = arrangeItems("series", list);
+  if (!blocked?.length) return shown;
+  return shown.filter((s) => !isBlocked(s, blocked));
 }
 
 const ADULT_GROUP_RE = /adult|xxx|18\+|yetişkin|yetiskin/i;

@@ -18,6 +18,8 @@ export type OsdShade = "light" | "normal" | "dark";
 /** Screen the app opens on once a playlist is loaded. */
 export type StartScreen = "home" | "live" | "last";
 
+export type VodSort = "default" | "new" | "rating" | "name";
+
 const STORAGE_KEY = "iptv.settings";
 
 type State = {
@@ -32,6 +34,8 @@ type State = {
   muted: boolean;
   /** Show the wall clock in a corner of the player while watching. */
   showClock: boolean;
+  /** Times as 22:36; off shows 10:36 PM. */
+  clock24: boolean;
   /** Small channel + playlist name label while the controls are hidden. */
   showInfoLabel: boolean;
   defaultAspect: AspectMode;
@@ -48,6 +52,8 @@ type State = {
   decoder: DecoderMode;
   /** Android TV: switch the TV's refresh rate to the video's frame rate while playing. */
   autoFrameRate: boolean;
+  /** Order of the films and series. */
+  vodSort: VodSort;
 
   setAutoplay: (v: boolean) => void;
   setResume: (v: boolean) => void;
@@ -58,6 +64,7 @@ type State = {
   setVolume: (v: number) => void;
   setMuted: (v: boolean) => void;
   setShowClock: (v: boolean) => void;
+  setClock24: (v: boolean) => void;
   setShowInfoLabel: (v: boolean) => void;
   setDefaultAspect: (v: AspectMode) => void;
   setOsdShade: (v: OsdShade) => void;
@@ -69,14 +76,15 @@ type State = {
   setPlayerEngine: (v: PlayerEngine) => void;
   setDecoder: (v: DecoderMode) => void;
   setAutoFrameRate: (v: boolean) => void;
+  setVodSort: (v: VodSort) => void;
   init: () => Promise<void>;
 };
 
 function persist(state: State) {
-  const { autoplay, resume, hwAccel, bufferSize, hideAdult, epgShift, volume, muted, showClock, showInfoLabel, defaultAspect, osdShade, startScreen, hideNoGuide, showStreamStats, bufferSeconds, liveFormat, playerEngine, decoder, autoFrameRate } = state;
+  const { autoplay, resume, hwAccel, bufferSize, hideAdult, epgShift, volume, muted, showClock, clock24, showInfoLabel, defaultAspect, osdShade, startScreen, hideNoGuide, showStreamStats, bufferSeconds, liveFormat, playerEngine, decoder, autoFrameRate, vodSort } = state;
   AsyncStorage.setItem(
     STORAGE_KEY,
-    JSON.stringify({ autoplay, resume, hwAccel, bufferSize, hideAdult, epgShift, volume, muted, showClock, showInfoLabel, defaultAspect, osdShade, startScreen, hideNoGuide, showStreamStats, bufferSeconds, liveFormat, playerEngine, decoder, autoFrameRate }),
+    JSON.stringify({ autoplay, resume, hwAccel, bufferSize, hideAdult, epgShift, volume, muted, showClock, clock24, showInfoLabel, defaultAspect, osdShade, startScreen, hideNoGuide, showStreamStats, bufferSeconds, liveFormat, playerEngine, decoder, autoFrameRate, vodSort }),
   ).catch(() => {});
 }
 
@@ -90,6 +98,7 @@ export const usePlayerSettings = create<State>((set, get) => ({
   volume: 1,
   muted: false,
   showClock: false,
+  clock24: true,
   showInfoLabel: false,
   defaultAspect: "contain",
   osdShade: "normal",
@@ -101,6 +110,7 @@ export const usePlayerSettings = create<State>((set, get) => ({
   playerEngine: "auto",
   decoder: "auto",
   autoFrameRate: false,
+  vodSort: "default",
 
   setAutoplay: (v) => { set({ autoplay: v }); persist(get()); },
   setResume: (v) => { set({ resume: v }); persist(get()); },
@@ -121,6 +131,7 @@ export const usePlayerSettings = create<State>((set, get) => ({
   },
   setMuted: (v) => { set({ muted: v }); persist(get()); },
   setShowClock: (v) => { set({ showClock: v }); persist(get()); },
+  setClock24: (v) => { set({ clock24: v }); persist(get()); },
   setShowInfoLabel: (v) => { set({ showInfoLabel: v }); persist(get()); },
   setDefaultAspect: (v) => { set({ defaultAspect: v }); persist(get()); },
   setOsdShade: (v) => { set({ osdShade: v }); persist(get()); },
@@ -135,6 +146,13 @@ export const usePlayerSettings = create<State>((set, get) => ({
   setPlayerEngine: (v) => { set({ playerEngine: v }); persist(get()); },
   setDecoder: (v) => { set({ decoder: v, hwAccel: v !== "sw" }); persist(get()); },
   setAutoFrameRate: (v) => { set({ autoFrameRate: v }); persist(get()); },
+  setVodSort: (v) => {
+    set({ vodSort: v });
+    persist(get());
+    // Lists saved by an older version have no dates yet: fetch them once.
+    const { playlist, config, loadVodsAndSeries } = useIPTV.getState();
+    if (v === "new" && config?.type === "xtream" && playlist?.movies.length && !playlist.movies.some((m) => m.added)) loadVodsAndSeries();
+  },
 
   init: async () => {
     try {
@@ -151,6 +169,7 @@ export const usePlayerSettings = create<State>((set, get) => ({
         volume: typeof s.volume === "number" ? s.volume : 1,
         muted: s.muted ?? false,
         showClock: s.showClock ?? false,
+        clock24: s.clock24 ?? true,
         showInfoLabel: s.showInfoLabel ?? false,
         defaultAspect: s.defaultAspect ?? "contain",
         osdShade: s.osdShade ?? "normal",
@@ -163,6 +182,7 @@ export const usePlayerSettings = create<State>((set, get) => ({
         // Settings saved before `decoder` existed only had the hwAccel switch.
         decoder: s.decoder ?? (s.hwAccel === false ? "sw" : "auto"),
         autoFrameRate: s.autoFrameRate ?? false,
+        vodSort: s.vodSort ?? "default",
       });
     } catch {}
   },

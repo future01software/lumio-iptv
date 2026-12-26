@@ -1,3 +1,4 @@
+import { tvFocus } from "@/src/tv/tv-focus";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { View, Text, StyleSheet, Pressable, Modal, Platform } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
@@ -171,7 +172,7 @@ function PadKey({
       disabled={disabled}
       focusable
       // @ts-ignore - TV only
-      hasTVPreferredFocus={Platform.isTV && preferredFocus}
+      hasTVPreferredFocus={Platform.isTV && preferredFocus} {...tvFocus(!!preferredFocus)}
       style={({ focused, hovered, pressed }: any) => [
         styles.key,
         (focused || hovered) && { backgroundColor: withAlpha(accent, 0.25), borderColor: accent },

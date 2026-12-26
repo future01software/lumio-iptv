@@ -44,7 +44,7 @@ export function PlayerEpisodesPanel({ open, onClose, episodes, currentId, progre
   return (
     <View style={styles.overlay} pointerEvents="box-none">
       <Pressable style={styles.backdrop} onPress={onClose} />
-      <SafeAreaView edges={["top", "bottom"]} style={styles.panel}>
+      <SafeAreaView edges={["top", "bottom"]} style={styles.panel} {...({ dataSet: { tvscope: "1" } } as any)}>
         <BlurView intensity={glassPanel.blurIntensity} tint={glassPanel.blurTint} style={StyleSheet.absoluteFillObject} />
         <View style={styles.header}>
           <Text style={styles.headerTitle}>Bölümler</Text>
@@ -91,6 +91,7 @@ export function PlayerEpisodesPanel({ open, onClose, episodes, currentId, progre
                 focusable
                 // @ts-ignore - TV only
                 hasTVPreferredFocus={Platform.isTV && isCurrent}
+                {...(isCurrent ? ({ dataSet: { tvfocus: "1" } } as any) : null)}
                 onPress={() => onSelect(item)}
                 style={({ focused, hovered }: any) => [
                   styles.row,
