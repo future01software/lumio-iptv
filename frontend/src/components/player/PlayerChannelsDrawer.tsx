@@ -1,5 +1,7 @@
+import { useEntered } from "@/src/tv/enter-content";
+import { focusGrow } from "@/src/theme/focus";
 import { IS_TIZEN } from "@/src/tv/is-tizen";
-import React, { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import {
   View,
   Text,
@@ -25,7 +27,11 @@ import { useI18n } from "@/src/store/i18n-store";
 import { arrangeGroups } from "@/src/store/list-prefs-store";
 import { filterChannels } from "@/src/utils/content-filter";
 import { sortLiveGroups } from "@/src/utils/sort-groups";
+import { FocusPressable } from "@/src/components/FocusPressable";
 import { cleanChannelName } from "@/src/utils/clean-name";
+import { SideCategories } from "@/src/components/SideItem";
+import { clockText } from "@/src/utils/clock";
+import { IS_ANDROID_TV, tvSize, tvText } from "@/src/tv/tv-size";
 import { TvChannelPanel } from "@/src/tv/TvChannelPanel";
 import { glassPanel } from "./styles";
 import { spacing, font, radius } from "@/src/theme/tokens";
@@ -33,10 +39,9 @@ import type { Channel, EPGProgram } from "@/src/types/iptv";
 
 /**
  * - side:  desktop / tablet / landscape phone - frosted panel on the left, video stays visible.
- * - strip: TV - horizontal card row at the bottom; D-pad left/right zaps, up reaches the categories.
  * - sheet: portrait phone - bottom sheet within thumb reach, drag down to close.
  */
-export type ChannelsDrawerVariant = "side" | "strip" | "sheet";
+export type ChannelsDrawerVariant = "side" | "sheet";
 
 type Props = {
   visible: boolean;
@@ -54,10 +59,13 @@ type Props = {
 
 const ALL = "all";
 const FAVS = "favs";
-const NONE: Channel[] = [];
+/** The channels watched last, newest first. */
+const RECENT = "recent";
+
 
 /** Groups, filter and search shared by all three layouts. */
-function useChannelBrowser(channels: Channel[], selectedId: string | undefined, open: boolean) {
+function useChannelBrowser(channels: Channel[], selectedId: string | undefined, open: boolean, openedGroup?: string) {
+  const recentIds = useIPTV((s) => s.recentChannels);
   const playlist = useIPTV((s) => s.playlist);
   const favorites = useIPTV((s) => s.favorites);
   const activeProfile = useProfiles((s) => s.active());
@@ -65,7 +73,7 @@ function useChannelBrowser(channels: Channel[], selectedId: string | undefined, 
 
   const groups = useMemo(() => {
     const live = sortLiveGroups(playlist?.groups.live || [], playlist?.channels || []);
-    return [ALL, FAVS, ...arrangeGroups("live", live)];
+    return [ALL, FAVS, RECENT, ...arrangeGroups("live", live)];
   }, [playlist]);
 
   const [group, setGroup] = useState(ALL);
@@ -76,7 +84,10 @@ function useChannelBrowser(channels: Channel[], selectedId: string | undefined, 
   useEffect(() => {
     if (!open) return;
     const current = channels.find((c) => String(c.id) === String(selectedId));
-    setGroup(current?.group && groups.includes(current.group) ? current.group : ALL);
+    const own = current?.group && groups.includes(current.group) ? current.group : ALL;
+    // The category it was opened from, if the channel is in it.
+    const holds = openedGroup === RECENT || openedGroup === ALL || (openedGroup === FAVS && !!favorites[String(selectedId)]);
+    setGroup(openedGroup && holds ? openedGroup : own);
     setSearch("");
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
@@ -86,13 +97,20 @@ function useChannelBrowser(channels: Channel[], selectedId: string | undefined, 
     const q = query.trim().toLowerCase();
     // A search looks through every channel, not only the open category.
     if (q) return out.filter((c) => c.name.toLowerCase().includes(q) || (c.number || "") === q);
+    if (group === RECENT) {
+      const byId = new Map(out.map((c) => [String(c.id), c]));
+      return recentIds.map((id) => byId.get(String(id))).filter((c): c is Channel => !!c);
+    }
     if (group === FAVS) out = out.filter((c) => favorites[c.id]);
     else if (group !== ALL) out = out.filter((c) => c.group === group);
     return out;
-  }, [channels, blocked, group, favorites, query]);
+  }, [channels, blocked, group, favorites, query, recentIds]);
 
   const selectedIndex = list.findIndex((c) => String(c.id) === String(selectedId));
-  return { groups, group, setGroup, search, setSearch, list, selectedIndex, favorites };
+  return useMemo(
+    () => ({ groups, group, setGroup, search, setSearch, list, selectedIndex, favorites }),
+    [groups, group, search, list, selectedIndex, favorites],
+  );
 }
 
 function useNowPlaying(channel: Channel) {
@@ -109,7 +127,7 @@ function progressOf(p?: EPGProgram) {
 }
 
 function groupLabel(g: string, t: (k: string) => string) {
-  return g === ALL ? t("live.all") : g === FAVS ? t("live.favorites") : prettyGroup(g);
+  return g === ALL ? t("live.all") : g === FAVS ? t("live.favorites") : g === RECENT ? "Son izlenenler" : prettyGroup(g);
 }
 
 export function useCloseOnBack(open: boolean, onClose: () => void) {
@@ -126,7 +144,7 @@ export function useCloseOnBack(open: boolean, onClose: () => void) {
 export function PlayerChannelsDrawer(props: Props) {
   if (!props.visible) return null;
   if (IS_TIZEN) return <TvSidePanel {...props} />;
-  if (props.variant === "strip") return <ChannelStrip {...props} />;
+  if (IS_ANDROID_TV) return <AndroidTvPanel {...props} />;
   if (props.variant === "sheet") return <ChannelSheet {...props} />;
   return <ChannelSidePanel {...props} />;
 }
@@ -180,7 +198,7 @@ function CategoryChips({ groups, group, setGroup, accentColor, large, selectOnFo
               styles.chip,
               large && styles.chipLarge,
               active && { backgroundColor: accentColor, borderColor: accentColor },
-              focused && { borderColor: "#fff" },
+              focused && focusGrow,
             ]}
           >
             <Text style={[styles.chipText, large && styles.chipTextLarge, active && styles.chipTextActive]} numberOfLines={1}>
@@ -217,9 +235,9 @@ function SearchField({ value, onChange }: { value: string; onChange: (v: string)
   );
 }
 
-const ROW_HEIGHT = 64;
+const ROW_HEIGHT = tvSize(84, 64);
 
-const ChannelRow = React.memo(function ChannelRow({ item, index, selected, highlighted, isFav, accentColor, onSelect }: {
+const ChannelRow = React.memo(function ChannelRow({ item, index, selected, highlighted, isFav, accentColor, onSelect, onFocus, first, claim }: {
   item: Channel;
   index: number;
   selected: boolean;
@@ -227,26 +245,32 @@ const ChannelRow = React.memo(function ChannelRow({ item, index, selected, highl
   isFav: boolean;
   accentColor: string;
   onSelect: (c: Channel) => void;
+  onFocus?: (c: Channel) => void;
+  first: boolean;
+  claim: boolean;
 }) {
+  const entered = useEntered("player", first);
   const now = useNowPlaying(item);
   return (
-    <Pressable
-      focusable
+    <FocusPressable
+      hasTVPreferredFocus={entered || (claim && selected)}
+      onFocus={() => onFocus?.(item)}
       onPress={() => onSelect(item)}
       style={({ focused, hovered }: any) => [
         styles.row,
         (hovered || highlighted) && styles.rowHover,
         selected && styles.rowSelected,
-        (focused || highlighted) && { borderColor: accentColor },
+        (focused || highlighted) && { backgroundColor: "rgba(255,255,255,0.2)" },
       ]}
     >
+      {({ focused }: any) => (<>
       {selected && <View style={[styles.rowMarker, { backgroundColor: accentColor }]} />}
       <Text style={styles.rowNum}>{item.number || index + 1}</Text>
       <View style={styles.rowLogo}>
         <ChannelAvatar name={item.name} logo={item.logo} imageStyle={styles.logoImg} textStyle={{ fontSize: 12 }} />
       </View>
       <View style={{ flex: 1, minWidth: 0 }}>
-        <Text style={[styles.rowName, selected && { color: accentColor }]} numberOfLines={1}>
+        <Text style={[styles.rowName, selected && !focused && !highlighted && { color: accentColor }]} numberOfLines={1}>
           {cleanChannelName(item.name)}
         </Text>
         {now ? (
@@ -261,16 +285,20 @@ const ChannelRow = React.memo(function ChannelRow({ item, index, selected, highl
         )}
       </View>
       {isFav && <Ionicons name="heart" size={14} color={accentColor} style={{ marginLeft: 6 }} />}
-    </Pressable>
+      </>)}
+    </FocusPressable>
   );
 });
 
-function ChannelList({ browser, selectedId, accentColor, onSelect, highlighted = -1 }: {
+const ChannelList = React.memo(function ChannelList({ browser, selectedId, accentColor, onSelect, onFocus, claim, highlighted = -1 }: {
   browser: ReturnType<typeof useChannelBrowser>;
   selectedId?: string;
   accentColor: string;
   onSelect: (c: Channel) => void;
+  onFocus?: (c: Channel) => void;
   highlighted?: number;
+  /** Android TV: focus the playing channel. */
+  claim?: boolean;
 }) {
   const { t } = useI18n();
   const ref = useRef<FlatList<Channel>>(null);
@@ -281,19 +309,31 @@ function ChannelList({ browser, selectedId, accentColor, onSelect, highlighted =
     ref.current?.scrollToIndex({ index: highlighted, viewPosition: 0.5, animated: true });
   }, [highlighted, list.length]);
 
+  // Android TV: the list glides under the cursor instead of jumping half a page at the edge.
+  const latest = useRef({ list, onFocus });
+  latest.current = { list, onFocus };
+  const height = useRef(0);
+  const cursor = useCallback((c: Channel) => {
+    latest.current.onFocus?.(c);
+    const at = latest.current.list.indexOf(c);
+    if (!IS_ANDROID_TV || at < 0 || !height.current) return;
+    ref.current?.scrollToOffset({ offset: Math.max(0, at * ROW_HEIGHT - (height.current - ROW_HEIGHT) / 2), animated: true });
+  }, []);
+
   if (!list.length) {
     return <Text style={styles.empty}>{t("live.no_results")}</Text>;
   }
   return (
     <FlatList
       ref={ref}
+      onLayout={(e) => { height.current = e.nativeEvent.layout.height; }}
       data={list}
       // A new category or search starts a fresh list (and its initial scroll position).
       key={`${browser.group}|${browser.search}`}
       keyExtractor={(c) => String(c.id)}
-      initialNumToRender={16}
-      maxToRenderPerBatch={16}
-      windowSize={7}
+      initialNumToRender={IS_ANDROID_TV ? 11 : 16}
+      maxToRenderPerBatch={IS_ANDROID_TV ? 6 : 16}
+      windowSize={IS_ANDROID_TV ? 3 : 7}
       removeClippedSubviews={Platform.OS === "android"}
       getItemLayout={(_, index) => ({ length: ROW_HEIGHT, offset: ROW_HEIGHT * index, index })}
       initialScrollIndex={selectedIndex > 3 ? selectedIndex - 3 : 0}
@@ -307,11 +347,14 @@ function ChannelList({ browser, selectedId, accentColor, onSelect, highlighted =
           isFav={!!favorites[item.id]}
           accentColor={accentColor}
           onSelect={onSelect}
+          onFocus={cursor}
+          first={index === Math.max(0, selectedIndex)}
+          claim={!!claim}
         />
       )}
     />
   );
-}
+});
 
 // ---------------------------------------------------------------------------
 // Desktop / tablet: left side panel
@@ -382,77 +425,48 @@ function ChannelSidePanel({ open, onToggle, onClose, channels, selectedId, onSel
   );
 }
 
-// ---------------------------------------------------------------------------
-// TV: bottom strip of channel cards
-
-const CARD_WIDTH = 240;
-const CARD_GAP = 14;
-
-/** The row of cards on its own, starting at the current channel. */
-function StripList({ list, selectedIndex, selectedId, accentColor, onSelect }: {
-  list: Channel[]; selectedIndex: number; selectedId?: string; accentColor: string; onSelect: (c: Channel) => void;
-}) {
-  const startIndex = Math.max(0, selectedIndex);
-  return (
-    <FlatList
-      horizontal
-      data={list}
-      keyExtractor={(c) => String(c.id)}
-      showsHorizontalScrollIndicator={false}
-      contentContainerStyle={styles.stripList}
-      getItemLayout={(_, index) => ({ length: CARD_WIDTH + CARD_GAP, offset: (CARD_WIDTH + CARD_GAP) * index, index })}
-      initialScrollIndex={startIndex}
-      initialNumToRender={8}
-      windowSize={5}
-      renderItem={({ item, index }) => (
-        <StripCard
-          item={item}
-          selected={String(item.id) === String(selectedId)}
-          accentColor={accentColor}
-          onSelect={onSelect}
-          preferFocus={index === startIndex}
-        />
-      )}
-    />
-  );
+/** Android TV: OK while watching. Categories, channels and the schedule of the chosen one, like TvChannelPanel. */
+function AndroidTvPanel(props: Props) {
+  useCloseOnBack(props.open, props.onClose);
+  return props.open ? <AndroidTvColumns key={props.group} {...props} /> : null;
 }
 
-const StripCard = React.memo(function StripCard({ item, selected, accentColor, onSelect, preferFocus }: {
-  item: Channel;
-  selected: boolean;
-  accentColor: string;
-  onSelect: (c: Channel) => void;
-  preferFocus: boolean;
-}) {
-  const now = useNowPlaying(item);
+function AndroidTvColumns({ channels, selectedId, onSelect: select, accentColor, group }: Props) {
+  // The player passes a new function each time it redraws; the rows need not follow.
+  const latest = useRef(select);
+  latest.current = select;
+  const onSelect = useRef((c: Channel) => latest.current(c)).current;
+  const { t } = useI18n();
+  const browser = useChannelBrowser(channels, selectedId, true, group);
+  // The playing channel takes the focus when the panel opens, not when another category is shown.
+  const [picked, setPicked] = useState(false);
+  const [shown, setShown] = useState<Channel | undefined>(() => channels.find((c) => String(c.id) === String(selectedId)));
+  const programmes = useIPTV((s) => s.epgByChannel[shown?.epg_channel_id || ""]);
+  const now = Date.parse(getEpgNow());
+  const coming = (programmes || []).filter((p) => Date.parse(p.stop) > now).slice(0, 12);
   return (
-    <Pressable
-      focusable
-      hasTVPreferredFocus={preferFocus}
-      {...(preferFocus ? ({ dataSet: { tvfocus: "1" } } as any) : null)}
-      onPress={() => onSelect(item)}
-      style={({ focused }: any) => [
-        styles.card,
-        selected && styles.cardSelected,
-        focused && { borderColor: accentColor, backgroundColor: "rgba(255,255,255,0.2)", transform: [{ scale: 1.06 }] },
-      ]}
-    >
-      <View style={styles.cardTop}>
-        <View style={styles.cardLogo}>
-          <ChannelAvatar name={item.name} logo={item.logo} imageStyle={styles.logoImg} textStyle={{ fontSize: 14 }} />
-        </View>
-        <View style={{ flex: 1, minWidth: 0 }}>
-          {!!item.number && <Text style={styles.cardNum}>{item.number}</Text>}
-          <Text style={[styles.cardName, selected && { color: accentColor }]} numberOfLines={1}>{cleanChannelName(item.name)}</Text>
-        </View>
+    <View style={styles.tvOverlay} testID="player-channels-panel">
+      <View style={styles.tvCats}>
+        <SideCategories scope="player" items={browser.groups} active={browser.group} label={(g) => groupLabel(g, t)} accentColor={accentColor} onSelect={(g) => { setPicked(true); browser.setGroup(g); }} />
       </View>
-      <Text style={styles.cardProg} numberOfLines={1}>{now?.title || " "}</Text>
-      <View style={styles.track}>
-        {!!now && <View style={[styles.fill, { width: `${Math.round(progressOf(now) * 100)}%`, backgroundColor: accentColor }]} />}
+      <View style={styles.tvList}>
+        <Text style={styles.tvHead} numberOfLines={1}>{groupLabel(browser.group, t)}</Text>
+        <ChannelList browser={browser} selectedId={selectedId} accentColor={accentColor} onSelect={onSelect} onFocus={setShown} claim={!picked} />
       </View>
-    </Pressable>
+      {!!shown && (
+        <View style={styles.tvInfo}>
+          <Text style={styles.tvHead} numberOfLines={1}>{cleanChannelName(shown.name)}</Text>
+          {coming.map((p, i) => (
+            <Text key={p.start} style={[styles.tvProg, i === 0 && Date.parse(p.start) <= now && { color: accentColor, fontWeight: "700" }]} numberOfLines={1}>
+              {`${clockText(Date.parse(p.start))}   ${p.title}`}
+            </Text>
+          ))}
+          {!coming.length && <Text style={styles.tvProg}>Yayın akışı yok</Text>}
+        </View>
+      )}
+    </View>
   );
-});
+}
 
 function TvSidePanel({ open, onClose, channels, selectedId, onSelect, accentColor, group }: Props) {
   useCloseOnBack(open, onClose);
@@ -460,56 +474,6 @@ function TvSidePanel({ open, onClose, channels, selectedId, onSelect, accentColo
   return <TvChannelPanel key={group} channels={channels} selectedId={selectedId} openedGroup={group} accentColor={accentColor} onSelect={onSelect} />;
 }
 
-function ChannelStrip({ open, onToggle, onClose, channels, selectedId, onSelect, accentColor }: Props) {
-  const browser = useChannelBrowser(channels, selectedId, open);
-  useCloseOnBack(open, onClose);
-  const { list, selectedIndex } = browser;
-  const startIndex = Math.max(0, selectedIndex);
-
-  if (!open) return <EdgeTab onPress={onToggle} />;
-  return (
-    <View style={styles.stripOverlay} pointerEvents="box-none">
-      <Pressable style={styles.backdrop} onPress={onClose} focusable={false} />
-      <View style={styles.strip} testID="player-channels-strip" {...({ dataSet: { tvscope: "1" } } as any)}>
-        <View style={styles.stripChips}>
-          <CategoryChips
-            groups={browser.groups}
-            group={browser.group}
-            setGroup={browser.setGroup}
-            accentColor={accentColor}
-            large
-            selectOnFocus
-          />
-        </View>
-        {list.length ? (
-          <FlatList
-            horizontal
-            data={list}
-            key={browser.group}
-            keyExtractor={(c) => String(c.id)}
-            showsHorizontalScrollIndicator={false}
-            contentContainerStyle={styles.stripList}
-            getItemLayout={(_, index) => ({ length: CARD_WIDTH + CARD_GAP, offset: (CARD_WIDTH + CARD_GAP) * index, index })}
-            initialScrollIndex={startIndex}
-            initialNumToRender={8}
-            windowSize={5}
-            renderItem={({ item, index }) => (
-              <StripCard
-                item={item}
-                selected={String(item.id) === String(selectedId)}
-                accentColor={accentColor}
-                onSelect={onSelect}
-                preferFocus={index === startIndex}
-              />
-            )}
-          />
-        ) : (
-          <Text style={[styles.empty, { paddingVertical: spacing.xl }]}>Bu kategoride kanal yok.</Text>
-        )}
-      </View>
-    </View>
-  );
-}
 
 // ---------------------------------------------------------------------------
 // Phone (portrait): bottom sheet
@@ -564,6 +528,12 @@ function ChannelSheet({ open, onToggle, onClose, channels, selectedId, onSelect,
 }
 
 const styles = StyleSheet.create({
+  tvOverlay: { ...StyleSheet.absoluteFillObject, zIndex: 30, flexDirection: "row", backgroundColor: "rgba(0,0,0,0.35)" },
+  tvCats: { width: 320, paddingTop: 40, paddingLeft: 24, paddingRight: 12, backgroundColor: "rgba(5,5,5,0.92)" },
+  tvList: { width: 500, paddingHorizontal: 16, backgroundColor: "rgba(18,18,20,0.94)" },
+  tvInfo: { flex: 1, paddingHorizontal: 28, backgroundColor: "rgba(0,0,0,0.45)" },
+  tvHead: { color: "#fff", fontSize: tvText(22, 18), fontWeight: "800", marginTop: 28, marginBottom: 14, marginLeft: 12 },
+  tvProg: { color: "#E5E7EB", fontSize: tvText(18, 14), lineHeight: tvText(48, 28), marginLeft: 12 },
   edgeTab: {
     position: "absolute",
     left: 0,
@@ -633,46 +603,19 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     paddingHorizontal: spacing.md,
-    borderWidth: 2,
-    borderColor: "transparent",
+    borderRadius: 10,
   },
   rowHover: { backgroundColor: "rgba(255,255,255,0.08)" },
   rowSelected: { backgroundColor: "rgba(255,255,255,0.12)" },
   rowMarker: { position: "absolute", left: 0, top: 10, bottom: 10, width: 3, borderRadius: 2 },
-  rowNum: { width: 34, color: "rgba(255,255,255,0.45)", fontSize: 12, fontVariant: ["tabular-nums"] },
-  rowLogo: { width: 36, height: 36, borderRadius: radius.sm, marginRight: 10, backgroundColor: "rgba(255,255,255,0.1)", overflow: "hidden" },
+  rowNum: { width: tvSize(48, 34), color: "rgba(255,255,255,0.45)", fontSize: tvText(16, 12), fontVariant: ["tabular-nums"] },
+  rowLogo: { width: tvSize(64, 36), height: tvSize(46, 36), borderRadius: radius.sm, marginRight: 10, backgroundColor: "rgba(255,255,255,0.1)", overflow: "hidden" },
   logoImg: { width: "100%", height: "100%" },
-  rowName: { color: "#fff", fontSize: font.base, fontWeight: "600" },
-  rowProg: { color: "rgba(255,255,255,0.55)", fontSize: 12, marginTop: 1 },
+  rowName: { color: "#fff", fontSize: tvText(18, font.base), fontWeight: "600" },
+  rowProg: { color: "rgba(255,255,255,0.55)", fontSize: tvText(16, 12), marginTop: 1 },
   track: { height: 3, borderRadius: 2, backgroundColor: "rgba(255,255,255,0.15)", marginTop: 5, overflow: "hidden" },
   fill: { height: "100%", borderRadius: 2 },
   empty: { color: "rgba(255,255,255,0.6)", textAlign: "center", padding: spacing.lg },
-
-  // strip (TV)
-  stripOverlay: { ...StyleSheet.absoluteFillObject, zIndex: 30 },
-  strip: {
-    paddingTop: spacing.lg,
-    paddingBottom: spacing.xl,
-    backgroundColor: "rgba(8,8,10,0.88)",
-    borderTopWidth: 1,
-    borderTopColor: "rgba(255,255,255,0.1)",
-  },
-  stripChips: { paddingLeft: spacing.xl },
-  stripList: { paddingHorizontal: spacing.xl, paddingVertical: spacing.md, gap: CARD_GAP },
-  card: {
-    width: CARD_WIDTH,
-    padding: 12,
-    borderRadius: radius.md,
-    borderWidth: 3,
-    borderColor: "transparent",
-    backgroundColor: "rgba(255,255,255,0.08)",
-  },
-  cardSelected: { backgroundColor: "rgba(255,255,255,0.14)" },
-  cardTop: { flexDirection: "row", alignItems: "center", gap: 10 },
-  cardLogo: { width: 48, height: 48, borderRadius: radius.sm, backgroundColor: "rgba(255,255,255,0.1)", overflow: "hidden" },
-  cardNum: { color: "rgba(255,255,255,0.5)", fontSize: 13 },
-  cardName: { color: "#fff", fontSize: 18, fontWeight: "700" },
-  cardProg: { color: "rgba(255,255,255,0.7)", fontSize: 15, marginTop: 10 },
 
   // sheet (phone)
   sheetOverlay: { ...StyleSheet.absoluteFillObject, zIndex: 30 },

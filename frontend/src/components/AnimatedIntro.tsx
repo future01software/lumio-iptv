@@ -57,8 +57,23 @@ export const AnimatedIntro: React.FC<Props> = ({ isAppReady, onFinish }) => {
     if (!isAppReady || settled) return;
     // A plain timer, not InteractionManager: Home keeps an interaction handle open while
     // it streams its rows in, which left runAfterInteractions (and this overlay) hanging.
-    // The delay lets the first screen's heavy initial mount finish before the zoom starts.
-    const timer = setTimeout(() => setSettled(true), 400);
+    // Instead the app counts as settled once a 50 ms tick has come on time for a quarter of a
+    // second: a fixed delay ran out while a TV box was still drawing Home's poster rows, and
+    // the zoom stuttered over them. The gap between two rows is shorter than that.
+    // Each tick sets the next one: those of an interval pile up during a stall and then all
+    // come at once.
+    const started = Date.now();
+    let last = started;
+    let calm = 0;
+    let timer: ReturnType<typeof setTimeout>;
+    const tick = () => {
+      const now = Date.now();
+      calm = now - last < 85 ? calm + 1 : 0;
+      last = now;
+      if (calm >= 5 || now - started > 3000) setSettled(true);
+      else timer = setTimeout(tick, 50);
+    };
+    timer = setTimeout(tick, 50);
     return () => clearTimeout(timer);
   }, [isAppReady, settled]);
 

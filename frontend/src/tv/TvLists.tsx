@@ -1,3 +1,4 @@
+import { TV_SIDE_W } from "@/src/tv/side";
 import React, { useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import { posterUri } from "@/src/utils/perf";
 import { enterContent } from "@/src/tv/spatial-nav";
@@ -31,16 +32,9 @@ function useLatest<T>(value: T) {
 }
 
 /** Width of the category column, the same on every screen that has one (settings too). */
-export const TV_SIDE_W = 340;
 const FOLLOW_MS = 280;
 
 /** The column's frame: same place, size and heading as in the settings. */
-export const tvSide = {
-  column: { width: TV_SIDE_W, backgroundColor: "#050505", borderRightWidth: 0, paddingTop: 44, paddingLeft: 28, paddingRight: 20 },
-  title: { color: "#fff", fontSize: 34, fontWeight: "800", marginBottom: 20, marginLeft: 16 },
-  search: { height: 52, margin: 0, marginBottom: 12, paddingHorizontal: 18, borderRadius: 10, backgroundColor: "rgba(255,255,255,0.07)" },
-  searchText: { fontSize: 18 },
-} as const;
 
 /** Category column (Live TV, Movies, Series). */
 export function TvCategories({ items, active, label, accentColor, onSelect, onHold }: {

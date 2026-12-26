@@ -1,3 +1,4 @@
+import { focusGrow } from "@/src/theme/focus";
 import React from "react";
 import { View, Text, StyleSheet, Platform } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
@@ -103,7 +104,7 @@ const styles = StyleSheet.create({
   fill: { height: "100%", borderRadius: 3 },
   actions: { flexDirection: "row", justifyContent: "flex-end", gap: spacing.sm },
   btn: { paddingVertical: 10, paddingHorizontal: spacing.lg, borderRadius: radius.pill, borderWidth: 2, borderColor: "transparent" },
-  btnFocused: { borderColor: "#fff", transform: [{ scale: 1.04 }] },
+  btnFocused: focusGrow,
   btnGhost: { backgroundColor: "rgba(255,255,255,0.08)" },
   btnText: { color: "#fff", fontWeight: "700", fontSize: font.base },
   btnGhostText: { color: colors.onSurface, fontWeight: "600", fontSize: font.base },

@@ -1,3 +1,4 @@
+import { focusGrow } from "@/src/theme/focus";
 import React, { useMemo } from "react";
 import { View, Text, StyleSheet, ScrollView, TouchableOpacity, FlatList, Dimensions, Pressable, ActivityIndicator, Platform } from "react-native";
 import { Image } from "expo-image";
@@ -206,7 +207,7 @@ export default function MovieDetail() {
                 styles.playBtn,
                 { backgroundColor: accentColor },
                 isTVStyle && { paddingHorizontal: 40 },
-                playFocused && { borderColor: "#fff" }
+                playFocused && focusGrow
               ]}
               onFocus={() => setPlayFocused(true)}
               onBlur={() => setPlayFocused(false)}
@@ -215,7 +216,7 @@ export default function MovieDetail() {
               focusable={true}
               hasTVPreferredFocus={isTVStyle}
             >
-              <Ionicons name="play" size={22} color="#000" />
+              <Ionicons name="play" size={22} color="#fff" />
               <Text style={styles.playBtnText}>{resumeAt >= 60 ? `${Math.floor(resumeAt / 60)}. dakikadan devam et` : "Filmi Oynat"}</Text>
             </Pressable>
 
@@ -266,7 +267,7 @@ export default function MovieDetail() {
                 showsHorizontalScrollIndicator={false}
                 contentContainerStyle={{ gap: spacing.md, paddingVertical: spacing.md }}
                 renderItem={({ item }) => (
-                  <SimilarMovieCard item={item} router={router} POSTER_W={POSTER_W} />
+                  <SimilarCard item={item} router={router} POSTER_W={POSTER_W} />
                 )}
               />
             </>
@@ -283,6 +284,7 @@ export default function MovieDetail() {
   );
 }
 
+const SimilarCard = React.memo(SimilarMovieCard);
 function SimilarMovieCard({ item, router, POSTER_W }: any) {
   const { accentColor } = useTheme();
   const [focused, setFocused] = React.useState(false);
@@ -291,7 +293,7 @@ function SimilarMovieCard({ item, router, POSTER_W }: any) {
       <Pressable
         style={[
           { borderRadius: radius.md, borderWidth: 3, borderColor: "transparent", padding: 2 },
-          focused && { borderColor: "#fff" }
+          focused && { borderColor: accentColor }
         ]}
         onFocus={() => setFocused(true)}
         onBlur={() => setFocused(false)}
@@ -381,15 +383,13 @@ const styles = StyleSheet.create({
   similar: { paddingHorizontal: spacing.lg },
   similarTV: { paddingHorizontal: 56 },
   actionRow: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: spacing.md, marginTop: spacing.xl },
-  // Focus = white outline. The buttons always carry a 3px border (transparent when idle),
-  // so focusing never changes their size or nudges their neighbours.
-  btnFocused: { borderColor: "#fff", backgroundColor: "rgba(255,255,255,0.18)" },
+  btnFocused: focusGrow,
   title: { color: colors.onSurface, fontSize: font.xxxl, fontWeight: "800", letterSpacing: -0.5 },
   metaRow: { flexDirection: "row", flexWrap: "wrap", gap: spacing.sm, marginTop: spacing.md },
   pill: { backgroundColor: "rgba(255,255,255,0.1)", borderRadius: radius.pill, paddingHorizontal: spacing.md, paddingVertical: 4 },
   pillText: { color: colors.onSurface, fontSize: font.sm, fontWeight: "600" },
   playBtn: { flexDirection: "row", gap: 8, alignItems: "center", justifyContent: "center", backgroundColor: "#fff", height: 52, paddingHorizontal: spacing.xl, borderRadius: radius.pill, borderWidth: 3, borderColor: "transparent" },
-  playBtnText: { color: "#000", fontSize: font.lg, fontWeight: "700" },
+  playBtnText: { color: "#fff", fontSize: font.lg, fontWeight: "700" },
   trailerBtn: {
     flexDirection: "row", gap: 8, alignItems: "center", justifyContent: "center",
     backgroundColor: "rgba(255,255,255,0.12)", borderWidth: 3, borderColor: "transparent",

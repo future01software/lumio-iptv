@@ -1,34 +1,60 @@
 import React, { useMemo } from "react";
-import { ActivityIndicator, Modal, StyleSheet, Text, View } from "react-native";
+import { ActivityIndicator, Modal, Platform, StyleSheet, Text, View } from "react-native";
 import { FocusPressable } from "@/src/components/FocusPressable";
 // @ts-ignore - plain JS without types
 import QRCode from "qrcode-terminal/vendor/QRCode";
 // @ts-ignore - plain JS without types
 import QRErrorCorrectLevel from "qrcode-terminal/vendor/QRCode/QRErrorCorrectLevel";
 
-/** One SVG path for all dark squares. */
-function qrPath(text: string): { path: string; size: number } {
+/** The dark squares, joined into one bar per run. */
+function qrBars(text: string): { bars: { x: number; y: number; w: number }[]; size: number } {
   const qr = new QRCode(-1, QRErrorCorrectLevel.M);
   qr.addData(text);
   qr.make();
   const size = qr.getModuleCount();
-  let path = "";
-  for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) if (qr.isDark(y, x)) path += `M${x} ${y}h1v1h-1z`;
-  return { path, size };
+  const bars: { x: number; y: number; w: number }[] = [];
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      if (!qr.isDark(y, x)) continue;
+      const from = x;
+      while (x + 1 < size && qr.isDark(y, x + 1)) x++;
+      bars.push({ x: from, y, w: x + 1 - from });
+    }
+  }
+  return { bars, size };
 }
 
-/** The QR code that opens the typing page on a phone (Samsung TV). */
+const QR_SIZE = 300;
+
+function QrCode({ text }: { text: string }) {
+  const { bars, size } = useMemo(() => qrBars(text), [text]);
+  if (Platform.OS === "web") {
+    return (
+      <svg width={QR_SIZE} height={QR_SIZE} viewBox={`-3 -3 ${size + 6} ${size + 6}`} shapeRendering="crispEdges">
+        <path d={bars.map((b) => `M${b.x} ${b.y}h${b.w}v1h-${b.w}z`).join("")} fill="#000" />
+      </svg>
+    );
+  }
+  // Whole pixels per square: with fractions thin white lines show between them.
+  const unit = Math.floor(QR_SIZE / (size + 4));
+  return (
+    <View style={{ width: unit * size, height: unit * size }}>
+      {bars.map((b) => (
+        <View key={`${b.x}.${b.y}`} style={{ position: "absolute", left: b.x * unit, top: b.y * unit, width: b.w * unit, height: unit, backgroundColor: "#000" }} />
+      ))}
+    </View>
+  );
+}
+
+/** The QR code that opens the typing page on a phone (TVs). */
 export function PhoneInputModal({ title, address, onClose }: { title: string; address: string | null; onClose: () => void }) {
-  const qr = useMemo(() => (address ? qrPath(address) : null), [address]);
   return (
     <Modal transparent visible animationType="none" onRequestClose={onClose}>
       <View style={styles.back}>
         <View style={styles.box} testID="phone-input">
           <View style={styles.code}>
-            {qr ? (
-              <svg width={300} height={300} viewBox={`-3 -3 ${qr.size + 6} ${qr.size + 6}`} shapeRendering="crispEdges">
-                <path d={qr.path} fill="#000" />
-              </svg>
+            {address ? (
+              <QrCode text={address} />
             ) : address === null ? (
               <ActivityIndicator size="large" color="#000" />
             ) : (
@@ -46,7 +72,7 @@ export function PhoneInputModal({ title, address, onClose }: { title: string; ad
                 <Text style={styles.address} testID="phone-address">{address.replace("http://", "")}</Text>
               </View>
             )}
-            <FocusPressable onPress={onClose} style={styles.close} testID="phone-input-close">
+            <FocusPressable onPress={onClose} hasTVPreferredFocus style={styles.close} testID="phone-input-close">
               <Text style={styles.closeText}>Kapat</Text>
             </FocusPressable>
           </View>

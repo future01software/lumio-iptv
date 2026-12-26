@@ -1,11 +1,8 @@
+import { focusGrow } from "@/src/theme/focus";
 import React, { useState } from "react";
 import { Pressable, Text, StyleSheet } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { radius, spacing, font } from "@/src/theme/tokens";
-
-// White, not the accent: the Play/Pause button is accent-filled, so an accent ring on it
-// was invisible and the remote seemed to have no focus.
-const FOCUS_RING = "#fff";
 
 type Props = {
   icon: React.ComponentProps<typeof Ionicons>["name"];
@@ -48,7 +45,7 @@ export function PlayerIconButton({
   if (label) {
     return (
       <Pressable
-        style={[styles.labeled, focused && { backgroundColor: "rgba(255,255,255,0.14)", borderColor: FOCUS_RING }]}
+        style={[styles.labeled, focused && focusGrow]}
         onPress={disabled ? undefined : (e) => { onInteract?.(); onPress?.(e); }}
         onFocus={() => { setFocused(true); onInteract?.(); }}
         onBlur={() => setFocused(false)}
@@ -76,8 +73,7 @@ export function PlayerIconButton({
         styles.square,
         { width: boxSize, height: boxSize },
         bg && { backgroundColor: bg },
-        focused && { borderColor: FOCUS_RING },
-        focused && !bg && { backgroundColor: "rgba(255,255,255,0.14)" },
+        focused && focusGrow,
       ]}
     >
       <Ionicons name={icon} size={size} color={iconColor} />

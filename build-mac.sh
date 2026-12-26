@@ -34,7 +34,7 @@ fi
   --collect-submodules uvicorn --hidden-import logo_db run_backend.py)
 
 echo "==> .app paketi"
-rm -rf "$OUT"; mkdir -p "$OUT" "$STAGE"
+mkdir -p "$OUT" "$STAGE"; rm -f "$DMG"
 cp -R "$FE/node_modules/electron/dist/Electron.app" "$APP"
 RES="$APP/Contents/Resources"
 rm -f "$RES/default_app.asar"

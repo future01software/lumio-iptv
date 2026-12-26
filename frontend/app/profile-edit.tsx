@@ -1,7 +1,11 @@
+import { upper } from "@/src/utils/upper";
 import { flashSaved, SavedToast } from "@/src/components/SavedToast";
 import { IS_TIZEN } from "@/src/tv/is-tizen";
 import { tvData } from "@/src/tv/page";
-import { tvSide } from "@/src/tv/TvLists";
+import { tvSide } from "@/src/tv/side";
+import { ON_TV, tvSize } from "@/src/tv/tv-size";
+import { focusGrow } from "@/src/theme/focus";
+import { BackButton } from "@/src/components/BackButton";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { View, Text, StyleSheet, Pressable, ScrollView, TextInput, Switch, useWindowDimensions } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
@@ -118,15 +122,24 @@ export default function ProfileEdit() {
           : initialOf(name);
   const hasPin = isNew ? !!pendingPin : !!existing?.hasPin;
 
-  // Samsung TV: an existing profile saves itself on every change. The Save button is a long way
-  // from the choices with a remote, and Back dropped everything.
+  // An existing profile saves itself on every change: with a remote the Save button is a long way
+  // from the choices, and Back dropped everything.
   const [editingName, setEditingName] = useState(false);
   const edits = JSON.stringify([name.trim(), avatar, color, isKids, isKids ? keywords : []]);
   const savedEdits = useRef(edits);
+  const pendingEdits = useRef<(() => void) | null>(null);
+  useEffect(() => () => pendingEdits.current?.(), []); // left before it was written
   useEffect(() => {
-    if (!IS_TIZEN || !existing || edits === savedEdits.current || !name.trim() || (avatarMode === "image" && !imageValid)) return;
-    savedEdits.current = edits;
-    updateProfile(existing.id, { name: name.trim(), avatar, color, isKids, blockedKeywords: isKids ? keywords : [] }).then(flashSaved);
+    if (!existing || edits === savedEdits.current || !name.trim() || (avatarMode === "image" && !imageValid)) return;
+    const write = () => {
+      pendingEdits.current = null;
+      savedEdits.current = edits;
+      updateProfile(existing.id, { name: name.trim(), avatar, color, isKids, blockedKeywords: isKids ? keywords : [] }).then(flashSaved);
+    };
+    if (IS_TIZEN) return write();
+    pendingEdits.current = write; // not on every letter of the name
+    const wait = setTimeout(write, 500);
+    return () => clearTimeout(wait);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [edits]);
 
@@ -228,8 +241,8 @@ export default function ProfileEdit() {
     pinFlow?.step === "unlock" ? "Bu profili düzenlemek için PIN gerekli" : pinFlow?.step === "new" ? `${PIN_LENGTH} haneli bir PIN seç` : undefined;
 
   const preview = (
-    <View style={[styles.preview, wide && styles.previewWide, IS_TIZEN && { width: "100%", paddingTop: 0 }]}>
-      <ProfileAvatar avatar={avatar} color={color} size={wide ? 150 : 110} locked={hasPin} />
+    <View style={[styles.preview, wide && { width: "100%", paddingTop: 0 }]}>
+      <ProfileAvatar avatar={avatar} color={color} size={ON_TV ? 150 : 110} locked={hasPin} />
       <Text style={styles.previewName} numberOfLines={1}>
         {name.trim() || "Yeni Profil"}
       </Text>
@@ -255,7 +268,7 @@ export default function ProfileEdit() {
           );
 
   const form = (
-        <View style={[styles.form, wide && styles.formWide, IS_TIZEN && { maxWidth: 960 }]}>
+        <View style={[styles.form, wide && { maxWidth: 960 }]}>
           {!!error && <Text style={styles.error}>{error}</Text>}
 
           <Section title="İsim">
@@ -297,7 +310,7 @@ export default function ProfileEdit() {
                   style={({ focused, hovered }: any) => [
                     styles.segmentItem,
                     avatarMode === mode && { backgroundColor: withAlpha(color, 0.3) },
-                    (focused || hovered) && { borderColor: "#fff" },
+                    (focused || hovered) && focusGrow,
                   ]}
                 >
                   <Text style={[styles.segmentText, avatarMode === mode && { color: "#fff" }]}>{label}</Text>
@@ -426,7 +439,7 @@ export default function ProfileEdit() {
                   style={({ focused, hovered }: any) => [
                     styles.swatch,
                     { backgroundColor: c },
-                    color === c && !IS_TIZEN && styles.swatchActive,
+                    color === c && !IS_TIZEN && { transform: [{ scale: 1.2 }] },
                     (focused || hovered) && color !== c && { borderColor: "rgba(255,255,255,0.6)" },
                   ]}
                 >
@@ -499,7 +512,7 @@ export default function ProfileEdit() {
             </View>
           </Section>
 
-          {!IS_TIZEN && danger}
+          {!wide && danger}
         </View>
   );
 
@@ -512,10 +525,13 @@ export default function ProfileEdit() {
         pointerEvents="none"
       />
 
-      {IS_TIZEN ? (
+      {wide ? (
         <View style={styles.tvRoot}>
           <View style={[tvSide.column, styles.tvSide]} {...tvData({ tvside: "1" })}>
-            <Text style={tvSide.title}>{isNew ? "Profil Ekle" : "Profili Düzenle"}</Text>
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+              {!ON_TV && <BackButton router={router} />}
+              <Text style={[tvSide.title, !ON_TV && { marginLeft: 0, fontSize: 20 }, { marginBottom: 0 }]}>{isNew ? "Profil Ekle" : "Profili Düzenle"}</Text>
+            </View>
             {preview}
             <ActionButton
               icon="checkmark"
@@ -540,17 +556,17 @@ export default function ProfileEdit() {
             </Pressable>
             <Text style={styles.headerTitle}>{isNew ? "Profil Ekle" : "Profili Düzenle"}</Text>
             <Pressable
-              onPress={save}
+              onPress={isNew ? save : () => router.back()}
               disabled={saving}
               focusable
-              style={({ focused, hovered }: any) => [styles.saveBtn, { backgroundColor: color }, (focused || hovered) && styles.saveBtnHover]}
+              style={({ focused, hovered }: any) => [styles.saveBtn, { backgroundColor: color }, (focused || hovered) && focusGrow]}
               testID="profile-save"
             >
-              <Text style={styles.saveText}>{saving ? "Kaydediliyor…" : isNew ? "Oluştur" : "Kaydet"}</Text>
+              <Text style={styles.saveText}>{saving ? "Kaydediliyor…" : isNew ? "Oluştur" : "Bitti"}</Text>
             </Pressable>
           </SafeAreaView>
 
-          <ScrollView contentContainerStyle={[styles.body, wide && styles.bodyWide]}>
+          <ScrollView contentContainerStyle={styles.body}>
             {preview}
 
             {form}
@@ -558,7 +574,7 @@ export default function ProfileEdit() {
         </>
       )}
 
-      {IS_TIZEN && <SavedToast accentColor={color} />}
+      <SavedToast accentColor={color} />
       {pinFlow && (
         <PinPad
           key={pinFlow.step}
@@ -578,7 +594,7 @@ export default function ProfileEdit() {
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <View style={styles.section}>
-      <Text style={styles.sectionTitle}>{title.toLocaleUpperCase("tr-TR")}</Text>
+      <Text style={styles.sectionTitle}>{upper(title)}</Text>
       {children}
     </View>
   );
@@ -609,7 +625,7 @@ function ActionButton({
       style={({ focused, hovered }: any) => [
         styles.actionBtn,
         danger && { borderColor: withAlpha(colors.error, 0.5) },
-        (focused || hovered) && { backgroundColor: danger ? withAlpha(colors.error, 0.15) : "rgba(255,255,255,0.1)", borderColor: danger ? colors.error : "#fff" },
+        (focused || hovered) && { backgroundColor: danger ? withAlpha(colors.error, 0.15) : "rgba(255,255,255,0.2)", borderColor: danger ? colors.error : "transparent" },
       ]}
     >
       <Ionicons name={icon} size={18} color={danger ? colors.error : "#fff"} />
@@ -622,22 +638,18 @@ const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: "#000" },
   tvRoot: { flex: 1, flexDirection: "row" },
   tvSide: { backgroundColor: "rgba(0,0,0,0.35)", paddingBottom: 48, gap: 12 },
-  tvHelp: { marginLeft: 16, fontSize: 16 },
-  tvBody: { paddingTop: 48, paddingHorizontal: 44, paddingBottom: 80, maxWidth: 1040 },
+  tvHelp: { marginLeft: tvSize(16, 4), fontSize: tvSize(16, 13) },
+  tvBody: { paddingTop: tvSize(48, 28), paddingHorizontal: tvSize(44, 32), paddingBottom: 80, maxWidth: 1040 },
   header: { flexDirection: "row", alignItems: "center", gap: spacing.md, paddingHorizontal: spacing.lg, paddingVertical: spacing.sm },
   iconBtn: { width: 44, height: 44, borderRadius: 22, alignItems: "center", justifyContent: "center", backgroundColor: "rgba(255,255,255,0.08)" },
   headerTitle: { flex: 1, color: "#fff", fontSize: font.xl, fontWeight: "800" },
   saveBtn: { paddingHorizontal: 22, paddingVertical: 10, borderRadius: radius.pill, borderWidth: 2, borderColor: "transparent" },
-  saveBtnHover: { borderColor: "#fff" },
   saveText: { color: "#fff", fontWeight: "700", fontSize: font.base },
   body: { padding: spacing.lg, paddingBottom: 80, gap: spacing.lg },
-  bodyWide: { flexDirection: "row", alignItems: "flex-start", justifyContent: "center", gap: 48, paddingTop: spacing.xl },
   preview: { alignItems: "center", gap: 10, paddingVertical: spacing.md },
-  previewWide: { width: 240, paddingTop: 40 },
   previewName: { color: "#fff", fontSize: font.xl, fontWeight: "700", maxWidth: 240 },
   previewKids: { fontSize: 11, fontWeight: "800", letterSpacing: 1.2 },
   form: { gap: spacing.md, width: "100%" },
-  formWide: { maxWidth: 620, flex: 1 },
   section: {
     padding: spacing.lg,
     gap: spacing.md,
@@ -687,7 +699,6 @@ const styles = StyleSheet.create({
   emojiText: { fontSize: 26 },
   swatches: { flexDirection: "row", flexWrap: "wrap", gap: 10 },
   swatch: { width: 40, height: 40, borderRadius: 20, alignItems: "center", justifyContent: "center", borderWidth: 3, borderColor: "transparent" },
-  swatchActive: { borderColor: "#fff" },
   row: { flexDirection: "row", alignItems: "center", gap: spacing.md },
   rowTitle: { color: "#fff", fontSize: font.lg, fontWeight: "600" },
   chips: { flexDirection: "row", flexWrap: "wrap", gap: 8 },

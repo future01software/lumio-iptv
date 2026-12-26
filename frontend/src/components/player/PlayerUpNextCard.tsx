@@ -1,3 +1,4 @@
+import { focusGrow } from "@/src/theme/focus";
 import { tvFocus } from "@/src/tv/tv-focus";
 import React from "react";
 import { View, Text, StyleSheet, Pressable, Platform } from "react-native";
@@ -73,7 +74,7 @@ export function PlayerUpNextCard({ episode, fallbackLogo, countdown, countdownTo
         <Pressable
           onPress={onDismiss}
           focusable
-          style={({ focused, hovered }: any) => [styles.dismissBtn, (focused || hovered) && { borderColor: "#fff" }]}
+          style={({ focused, hovered }: any) => [styles.dismissBtn, (focused || hovered) && focusGrow]}
           testID="player-up-next-dismiss"
         >
           <Text style={styles.dismissText}>Jeneriği İzle</Text>

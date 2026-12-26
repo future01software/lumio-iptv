@@ -1,12 +1,12 @@
 import { useEffect, useState } from "react";
-import { IS_TIZEN } from "@/src/tv/is-tizen";
+import { ON_TV } from "@/src/tv/tv-size";
 
 /**
- * False on a screen's first frame on a Samsung TV, true everywhere else. Building a poster
+ * False on a screen's first frame on a TV, true everywhere else. Building a poster
  * grid or the channel list takes the TV over a second; this lets the screen itself show first.
  */
 export function useDeferredMount(delayMs = 40): boolean {
-  const [ready, setReady] = useState(!IS_TIZEN);
+  const [ready, setReady] = useState(!ON_TV);
   useEffect(() => {
     if (ready) return;
     const t = setTimeout(() => setReady(true), delayMs);

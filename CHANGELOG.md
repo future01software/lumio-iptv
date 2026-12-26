@@ -1,5 +1,32 @@
 # Yenilikler / What's new
 
+## 1.3.1
+
+Samsung TV'deki düzen Android TV, Mac ve Windows'a da geldi: aynı menü, ayarlar, yazılar ve renkler.
+Every version now shares the layout, settings, type and colours first made for Samsung TVs.
+
+### Android TV
+- Ekran her TV'de aynı oranda çizilir; yazılar uzaktan okunacak boyutta.
+- Kumanda tuşları Samsung sürümündeki gibi: OK kanal listesini, aşağı kanal bilgisini, sağ / sol
+  sonraki ve önceki kanalı açar. OK'u basılı tutunca kartın menüsü açılır.
+- Kategoride OK ya da sağ içeriğe geçer, sol açık kategoriye döner.
+- **Telefondan yazma:** kare kodu okut, liste adresini ve parolayı telefondan yaz. Bilgiler yalnızca
+  ev ağının içinde gider.
+- Uzun listelerde imleç ortada kalır, liste altından akar; yarım sayfa zıplama yok.
+- Büyük listelerde (on binlerce içerik) ekranlar daha kısa takılır; ana sayfa, açılış animasyonu
+  bitmeden hazır olur.
+
+### Bütün sürümler
+- Yeni kütüphane ve ayarlar düzeni; canlı TV, film ve dizide aynı kategori sütunu.
+- "Listeyi Yenile" sağlayıcıdan her zaman güncel listeyi ister.
+- Seçili öğede beyaz çerçeve yok.
+
+### In short (English)
+- Android TV: the remote control features of the Samsung version, typing on a phone, text sized for a
+  TV, steadier scrolling and shorter stalls with very large playlists.
+- All versions: one shared layout for the library, settings and categories; refreshing a playlist
+  always asks the provider for a fresh copy.
+
 ## 1.3.0
 
 Mac ve Windows sürümleri de bu sürüme geçti. Aşağıdaki kumanda özellikleri Samsung TV (Tizen) içindir.

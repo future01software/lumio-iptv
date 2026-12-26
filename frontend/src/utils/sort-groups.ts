@@ -148,15 +148,44 @@ type GroupCounts = Map<string, { total: number; tr: number }>;
 
 /** One pass over the channels: per-group channel count and Turkish-looking count. */
 function countByGroup(channels: Channel[]): GroupCounts {
+  const hit = countCache.get(channels);
+  if (hit) return hit;
   const counts: GroupCounts = new Map();
-  for (const c of channels) {
+  addCounts(counts, channels, 0, channels.length);
+  countCache.set(channels, counts);
+  return counts;
+}
+
+const countCache = new WeakMap<Channel[], GroupCounts>();
+
+/**
+ * Counts in small steps ahead of time, so that opening Live TV doesn't have to: with 8,000
+ * channels that is most of a second on a TV box. Returns a function that stops it.
+ */
+export function warmLiveGroups(channels: Channel[], stepSize = 100): () => void {
+  if (countCache.has(channels)) return () => {};
+  const counts: GroupCounts = new Map();
+  let at = 0;
+  let timer: ReturnType<typeof setTimeout>;
+  const step = () => {
+    addCounts(counts, channels, at, Math.min(at + stepSize, channels.length));
+    at += stepSize;
+    if (at < channels.length) timer = setTimeout(step, 16);
+    else countCache.set(channels, counts);
+  };
+  timer = setTimeout(step, 16);
+  return () => clearTimeout(timer);
+}
+
+function addCounts(counts: GroupCounts, channels: Channel[], from: number, to: number) {
+  for (let i = from; i < to; i++) {
+    const c = channels[i];
     const g = c.group || "";
     let e = counts.get(g);
     if (!e) counts.set(g, (e = { total: 0, tr: 0 }));
     e.total += 1;
     if (channelLooksTurkish(c.name)) e.tr += 1;
   }
-  return counts;
 }
 
 function rankLiveGroup(name: string, counts: GroupCounts): GroupRank {

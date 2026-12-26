@@ -1,4 +1,5 @@
 import { IS_TIZEN } from "@/src/tv/is-tizen";
+import { ON_TV } from "@/src/tv/tv-size";
 import React, { useState } from "react";
 import { View, Text, StyleSheet, TouchableOpacity, ScrollView, Platform, Pressable } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
@@ -15,11 +16,11 @@ import { useTheme } from "@/src/store/theme-store";
 import { colors, spacing, radius, font } from "@/src/theme/tokens";
 import { withAlpha } from "@/src/utils/color";
 
-export default function More() {
+function More() {
   const { isDesktop } = useResponsive();
   // Desktop: "Daha" is Nuvio's settings root - categories on the left, content
   // on the right, with the app rail still visible.
-  if (isDesktop || IS_TIZEN) return <SettingsView embedded />;
+  if (isDesktop || ON_TV) return <SettingsView embedded />;
   return <MoreMobile />;
 }
 
@@ -169,3 +170,9 @@ const styles = StyleSheet.create({
   logoutBtn: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, paddingVertical: 14, borderRadius: radius.pill, borderWidth: 1, borderColor: "rgba(255,69,58,0.4)" },
   logoutText: { color: colors.error, fontSize: font.lg, fontWeight: "700" },
 });
+
+// The router redraws every tab whenever the screen changes; without props this stops there.
+const MoreScreen = React.memo(More);
+export default function MoreTab() {
+  return <MoreScreen />;
+}

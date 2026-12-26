@@ -25,6 +25,7 @@ export function PhoneCategoryBar({
   allLabel,
   allKey,
   accentColor,
+  onHold,
 }: {
   title: string;
   search: string;
@@ -36,6 +37,8 @@ export function PhoneCategoryBar({
   allLabel: string;
   allKey: string;
   accentColor: string;
+  /** Held down: the menu for hiding and moving. */
+  onHold?: (g: string) => void;
 }) {
   return (
     <View style={styles.wrap}>
@@ -68,6 +71,7 @@ export function PhoneCategoryBar({
             <Pressable
               key={g}
               onPress={() => onGroup(g)}
+              onLongPress={() => onHold?.(g)}
               style={[styles.chip, active && { backgroundColor: accentColor, borderColor: accentColor }]}
             >
               <Text style={[styles.chipText, active && styles.chipTextActive]} numberOfLines={1}>

@@ -17,7 +17,7 @@ has_version || { rm -rf "$APP"; mkdir -p "$APP"; export_app --clear; }
 has_version || { echo "The bundle does not contain version $VERSION"; exit 1; }
 
 cp tizen/boot.js "$APP/boot.js"
-cp tizen/phone-service.js "$APP/phone-service.js"
+cp tizen/phone-service.js tizen/phone-page.js "$APP/"
 cp electron/icon.png "$APP/icon.png"
 sed "s/__VERSION__/$VERSION/" tizen/config.xml > "$APP/config.xml"
 node - "$APP/index.html" <<'JS'
@@ -37,7 +37,7 @@ perl -pi -e 's/overflow:(["\x27`])clip\1/overflow:$1hidden$1/g' "$APP"/_expo/sta
 if grep -qE "overflow:.clip" "$APP"/_expo/static/js/web/*.js; then echo "overflow: clip is still in the bundle"; exit 1; fi
 if ! grep -q "WebkitLineClamp" "$APP"/_expo/static/js/web/*.js; then echo "react-native-web text styles changed: check line clamping"; exit 1; fi
 [ "${SKIP_PACKAGE:-}" = 1 ] && exit 0
-rm -f "$OUT"/*.wgt
+rm -f "$OUT/LumioIPTV.wgt" "$OUT/Lumio IPTV.wgt"
 "$TIZEN" package -t wgt -s "${TIZEN_PROFILE:-LumioSamsung}" -o "$(cd "$OUT" && pwd)" -- "$(cd "$APP" && pwd)" | grep -iE "warning|error|location" || true
 mv "$OUT/Lumio IPTV.wgt" "$OUT/LumioIPTV.wgt"
 unzip -l "$OUT/LumioIPTV.wgt" | grep signature1.xml >/dev/null || { echo "Package is not signed"; exit 1; }

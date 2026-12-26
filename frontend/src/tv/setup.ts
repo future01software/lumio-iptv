@@ -4,7 +4,7 @@
 import { closeOpenPart } from "@/src/tv/back-first";
 import { TV_LIST_CSS } from "@/src/tv/list-engine";
 import { installInstantHistory } from "@/src/tv/instant-history";
-import { BackHandler } from "react-native";
+import { Alert, BackHandler, Platform, ToastAndroid } from "react-native";
 import { router } from "expo-router";
 import { IS_TIZEN } from "@/src/tv/is-tizen";
 import { leavePane, startSpatialNav } from "@/src/tv/spatial-nav";
@@ -17,6 +17,8 @@ const app = () => (window as any).tizen?.application?.getCurrentApplication?.();
 
 /** Short message at the bottom of the screen (ToastAndroid's role). */
 export function tvToast(text: string) {
+  if (Platform.OS === "android") return ToastAndroid.show(text, ToastAndroid.SHORT);
+  if (Platform.OS !== "web") return Alert.alert(text);
   const el = document.createElement("div");
   el.textContent = text;
   el.style.cssText =

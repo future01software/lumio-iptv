@@ -31,6 +31,9 @@ import type { MoreMenuAction } from "@/src/components/player/PlayerMoreMenu";
 import { PlayerBufferingOverlay } from "@/src/components/player/PlayerBufferingOverlay";
 import { PlayerTracksPanel } from "@/src/components/player/PlayerTracksPanel";
 import { PlayerChannelsDrawer, useCloseOnBack, type ChannelsDrawerVariant } from "@/src/components/player/PlayerChannelsDrawer";
+import { IS_ANDROID_TV, ON_TV } from "@/src/tv/tv-size";
+import { useTvKeys } from "@/src/tv/android-keys";
+import { LiveInfoBar } from "@/src/components/player/LiveInfoBar";
 import { TvInfoBar, type InfoRow } from "@/src/tv/TvInfoBar";
 import { ALL, FAVS, RECENT } from "@/src/tv/TvChannelPanel";
 import { useProfiles } from "@/src/store/profile-store";
@@ -720,13 +723,13 @@ export default function Player() {
   const liveChannels = useMemo(() => arrangeItems("live", playlist?.channels || []), [playlist, listPrefs]);
   const currentIdx = kind === "live" ? liveChannels.findIndex((c) => c.id === itemId) : -1;
 
-  // Samsung TV: Left/Right and CH+/- stay in the category being watched, in its order.
+  // Left/Right and CH+/- stay in the category being watched, in its order.
   const favorites = useIPTV((s) => s.favorites);
   const blockedWords = useProfiles((s) => s.active())?.blockedKeywords;
   const currentGroup = liveChannels[currentIdx]?.group;
   const inFavorites = openedGroup === FAVS && !!favorites[String(itemId)];
   const zapList = useMemo(() => {
-    if (!IS_TIZEN || kind !== "live") return liveChannels;
+    if (kind !== "live") return liveChannels;
     const all = filterChannels(liveChannels, blockedWords || []);
     if (openedGroup === ALL) return all;
     return all.filter((c) => (inFavorites ? favorites[c.id] : c.group === currentGroup));
@@ -747,7 +750,7 @@ export default function Player() {
 
   const isLive = kind === "live";
 
-  /** Samsung TV: Back on a channel opens the guide on that channel, wherever it was opened from. */
+  /** TV: Back on a channel opens the guide on that channel, wherever it was opened from. */
   function backToGuide() {
     const ch = liveChannels[currentIdx];
     // A recorded programme (catch-up) goes back to where it was picked, like a film.
@@ -818,9 +821,9 @@ export default function Player() {
     p.play();
   });
 
-  const [showControls, changeControls] = useState(!(IS_TIZEN && isLive));
-  // Live channels on a Samsung TV have the info bar (TvInfoBar) instead of this button bar.
-  const setShowControls: typeof changeControls = (v) => { if (!(IS_TIZEN && isLive)) changeControls(v); };
+  const [showControls, changeControls] = useState(!(ON_TV && isLive));
+  // Live channels on a TV have the info bar (TvInfoBar, LiveInfoBar) instead of this button bar.
+  const setShowControls: typeof changeControls = (v) => { if (!(ON_TV && isLive)) changeControls(v); };
   const [isPlaying, setIsPlaying] = useState(true);
   const [duration, setDuration] = useState(0);
   const [current, setCurrent] = useState(startAt);
@@ -1060,8 +1063,8 @@ export default function Player() {
   const videoFit: "contain" | "cover" | "fill" = resizeMode === "zoom" ? "cover" : resizeMode;
 
   const { isTVStyle, isPhone, isTV, isLandscape } = useResponsive();
-  // Channel list layout: TV = bottom card strip, portrait phone = bottom sheet, else left panel.
-  const channelsVariant: ChannelsDrawerVariant = isTV ? "strip" : isPhone && !isLandscape ? "sheet" : "side";
+  // Channel list layout (a TV has its own): portrait phone = bottom sheet, else left panel.
+  const channelsVariant: ChannelsDrawerVariant = isPhone && !isLandscape ? "sheet" : "side";
   const [showMoreMenu, setShowMoreMenu] = useState(false);
 
   useEffect(() => {
@@ -1201,7 +1204,7 @@ export default function Player() {
   // instead, and also save when leaving the player or switching episodes.
   const progressRef = useRef({ itemId, kind, seriesId: resolvedSeriesId, title, logo, url, current, duration });
   progressRef.current = { itemId, kind, seriesId: resolvedSeriesId, title, logo, url, current, duration };
-  const saveProgress = React.useCallback(() => {
+  const saveProgress = React.useCallback((quiet?: boolean) => {
     const p = progressRef.current;
     if (p.kind === "live" || !p.itemId || p.current < 1) return; // never really played
     upsertHistory({
@@ -1213,11 +1216,11 @@ export default function Player() {
       url: String(p.url || ""),
       position: p.current,
       duration: p.duration,
-    });
+    }, quiet);
   }, [upsertHistory]);
   useEffect(() => {
     if (isLive || !itemId) return;
-    const i = setInterval(saveProgress, 5000);
+    const i = setInterval(() => saveProgress(true), 5000);
     return () => clearInterval(i);
   }, [isLive, itemId, saveProgress]);
   const saveProgressRef = useRef(saveProgress);
@@ -1449,33 +1452,27 @@ export default function Player() {
     };
   });
 
-  useEffect(() => {
-    if (Platform.OS === "web") return;
-    let tvEventHandler: any = null;
-    try {
-      const TVEventHandler = (require("react-native") as { TVEventHandler?: new () => { enable: Function; disable: Function } }).TVEventHandler;
-      if (TVEventHandler) {
-        tvEventHandler = new TVEventHandler();
-        tvEventHandler.enable(undefined, (_cmp: any, evt: any) => {
-          if (!evt) return;
-          const refs = tvRefs.current;
-          if (refs.isLocked || refs.showTracks || refs.showZapping || refs.showMoreMenu) return;
-
-          if (evt.eventType === "right") {
-            refs.handleDpadHorizontal("right");
-          } else if (evt.eventType === "left") {
-            refs.handleDpadHorizontal("left");
-          } else if (evt.eventType === "up" || evt.eventType === "down" || evt.eventType === "select") {
-            if (!refs.showControls) refs.handleDpadCenter();
-            else refs.scheduleHide();
-          }
-        });
-      }
-    } catch (e) { console.warn("TVEventHandler error:", e); }
-    return () => {
-      try { if (tvEventHandler) tvEventHandler.disable(); } catch {}
-    };
-  }, []);
+  // Android TV: the same keys as onTvKey below.
+  useTvKeys((key, repeat) => {
+    const r: any = tvRefs.current;
+    if (key === "next") return r.zapChannel(1);
+    if (key === "previous") return r.zapChannel(-1);
+    if (key === "playPause" || key === "stop") {
+      if (repeat) return;
+      if (r.isLive && !r.showZapping && !r.isLocked && !r.error) r.openTv("buttons");
+      if (key === "playPause" || r.isPlaying) r.togglePlay();
+      return;
+    }
+    if (key === "fastForward") return r.seekBy(30);
+    if (key === "rewind") return r.seekBy(-30);
+    if (r.showControls && !r.showZapping && !r.showEpisodes) r.scheduleHide();
+    if (r.isLocked || r.showControls || r.showZapping || r.showTracks || r.showMoreMenu || r.showEpisodes || r.error || r.upNext) return;
+    if (key === "left" || key === "right") {
+      if (!r.isLive || !repeat) r.handleDpadHorizontal(key); // a held key would run through the channels
+    } else if (repeat) return;
+    else if (!r.isLive) r.handleDpadCenter();
+    else r.openTv(key === "select" ? "list" : key === "up" ? "buttons" : "channels");
+  });
 
   // Web / Electron: mouse wheel over the player changes the volume (not while a
   // scrollable panel - episodes, channels, tracks, menu - is open).
@@ -1536,7 +1533,7 @@ export default function Player() {
     }
   }
   useEffect(() => {
-    if (!IS_TIZEN) return;
+    if (!ON_TV) return;
     const sub = BackHandler.addEventListener("hardwareBackPress", () => {
       const r: any = tvRefs.current;
       if (r.showEpisodes) setShowEpisodes(false);
@@ -1596,23 +1593,6 @@ export default function Player() {
     return () => window.removeEventListener("keydown", onKeyDown);
   }, []);
 
-  function handleNativeKeyDown(e: { nativeEvent?: { key?: string } }) {
-    const key = e.nativeEvent?.key;
-    if (!key) return;
-    if (key === "ArrowRight" || key === "MediaFastForward") {
-      handleDpadHorizontal("right");
-    } else if (key === "ArrowLeft" || key === "MediaRewind") {
-      handleDpadHorizontal("left");
-    } else if (key === "Enter" || key === "MediaPlayPause" || key === " ") {
-      handleDpadCenter();
-    }
-  }
-
-  const tvKeyCaptureProps =
-    Platform.OS === "web" || Platform.OS === "android"
-      ? { onKeyDown: handleNativeKeyDown }
-      : {};
-
   const canShowTracks = !isWebPlayer && !shouldUseNativeCodecPlayer && !isLive &&
     ((player.availableSubtitleTracks?.length ?? 0) > 0 || (player.availableAudioTracks?.length ?? 0) > 0);
   // VLC (native codec fallback) and the web <video> path don't go through expo-video's
@@ -1664,7 +1644,7 @@ export default function Player() {
       key: "lock",
       icon: "lock-closed-outline",
       label: t("player.lock"),
-      onPress: () => { setIsLocked(true); setShowControls(false); if (IS_TIZEN) setShowZapping(false); },
+      onPress: () => { setIsLocked(true); setShowControls(false); if (ON_TV) setShowZapping(false); },
       testID: "player-lock",
     });
     items.push({
@@ -1701,7 +1681,7 @@ export default function Player() {
     pushRecent(item.id);
     router.setParams({ url: item.url, title: item.name, kind: "live", itemId: item.id, logo: item.logo || "" });
   }
-  const infoOpen = IS_TIZEN && isLive && showZapping && currentIdx >= 0 && (tvPart === "channels" || tvPart === "buttons");
+  const infoOpen = ON_TV && isLive && showZapping && currentIdx >= 0 && (tvPart === "channels" || tvPart === "buttons");
   useCloseOnBack(infoOpen, closeTv);
 
   return (
@@ -1788,9 +1768,9 @@ export default function Player() {
         </View>
       </GestureDetector>
 
-      {showClockSetting && !showControls && !(IS_TIZEN && showZapping) && <PlayerClock />}
+      {showClockSetting && !showControls && !(ON_TV && showZapping) && <PlayerClock />}
       {showStatsSetting && <StreamStatsPanel stats={streamStats} accentColor={accentColor} raised={showControls} />}
-      {showInfoLabelSetting && !showControls && !(IS_TIZEN && showZapping) && (
+      {showInfoLabelSetting && !showControls && !(ON_TV && showZapping) && (
         // Keyed by title: a channel switch remounts it, so the name shows again.
         <PlayerInfoLabel
           key={String(title || "")}
@@ -1801,14 +1781,16 @@ export default function Player() {
 
       {!showControls && (
         <Pressable
+          // Android TV: takes the remote's focus back when what was open over the picture closes;
+          // without a focused view no key arrives.
+          key={IS_ANDROID_TV && (showZapping || showTracks || showEpisodes || showMoreMenu) ? "covered" : "open"}
           style={StyleSheet.absoluteFillObject}
           onPress={() => {
             setShowControls(true);
             scheduleHide();
           }}
-          focusable={true}
+          focusable={!(IS_ANDROID_TV && (showZapping || showTracks || showEpisodes || showMoreMenu))}
           hasTVPreferredFocus={Platform.isTV}
-          {...tvKeyCaptureProps}
         />
       )}
 
@@ -1886,7 +1868,6 @@ export default function Player() {
           style={styles.controlsLayer}
           pointerEvents="box-none"
           focusable={Platform.OS === "android"}
-          {...tvKeyCaptureProps}
         >
           {toastMsg && (
             <TouchableOpacity onPress={() => setToastMsg(null)} activeOpacity={0.9} style={styles.toast} testID="player-toast">
@@ -1900,7 +1881,7 @@ export default function Player() {
             isLive={isLive}
             kind={kind}
             resizeMode={resizeMode}
-            onBack={() => (IS_TIZEN && isLive ? backToGuide() : router.back())}
+            onBack={() => (ON_TV && isLive ? backToGuide() : router.back())}
             onToggleResize={toggleResizeMode}
             onToggleFullscreen={Platform.OS === "web" && !IS_TIZEN ? toggleAppFullscreen : undefined}
             onAirPlayUnavailable={() => showToast("AirPlay: open iOS Control Center → Screen Mirroring, then pick your Apple TV.")}
@@ -1977,7 +1958,24 @@ export default function Player() {
         accentColor={accentColor}
       />
 
-      {infoOpen && (
+      {infoOpen && IS_ANDROID_TV && (
+        <LiveInfoBar
+          channel={liveChannels[currentIdx]}
+          channels={liveChannels}
+          group={openedGroup}
+          start={tvPart as InfoRow}
+          accentColor={accentColor}
+          isPlaying={isPlaying}
+          actions={secondaryActions.filter((a) => a.key !== "channels" && a.key !== "info")}
+          onTogglePlay={togglePlay}
+          onZap={zapChannel}
+          onSelect={selectChannel}
+          onGuide={backToGuide}
+          onHistory={() => openTv("recent")}
+          onClose={closeTv}
+        />
+      )}
+      {infoOpen && IS_TIZEN && (
         <TvInfoBar
           channel={liveChannels[currentIdx]}
           channels={liveChannels}

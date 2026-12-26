@@ -1,3 +1,4 @@
+import { focusGrow } from "@/src/theme/focus";
 import { tvFocus } from "@/src/tv/tv-focus";
 import React, { useEffect } from "react";
 import { View, Text, StyleSheet, Platform } from "react-native";
@@ -121,7 +122,7 @@ const styles = StyleSheet.create({
   meta: { color: colors.textMuted, fontSize: font.sm, marginTop: 1 },
   actions: { gap: 6 },
   btn: { paddingVertical: 7, paddingHorizontal: spacing.md, borderRadius: radius.pill, alignItems: "center", borderWidth: 2, borderColor: "transparent" },
-  btnFocused: { borderColor: "#fff" },
+  btnFocused: focusGrow,
   btnGhost: { backgroundColor: "rgba(255,255,255,0.08)" },
   btnText: { color: "#fff", fontWeight: "700", fontSize: font.sm },
   btnGhostText: { color: colors.onSurface, fontWeight: "600", fontSize: font.sm },

@@ -148,7 +148,8 @@ type State = {
   /** Settings > Advanced: drop the cached guide and re-fetch the list and guide from the source. */
   clearCaches: () => Promise<void>;
   toggleFavorite: (item: FavoriteItem) => Promise<void>;
-  upsertHistory: (item: HistoryItem) => Promise<void>;
+  /** `quiet`: saved, but the screens behind the player are not redrawn for it. */
+  upsertHistory: (item: HistoryItem, quiet?: boolean) => Promise<void>;
   loadEPG: () => Promise<void>;
   loadVodsAndSeries: () => Promise<void>;
   refreshPlaylistInBackground: () => Promise<void>;
@@ -466,11 +467,11 @@ setActive: async (cfg, parsed) => {
     set({ favorites: favs });
   },
 
-  upsertHistory: async (item) => {
+  upsertHistory: async (item, quiet) => {
     const filtered = get().history.filter((h) => h.item_id !== item.item_id);
     const next = [{ ...item, updated_at: new Date().toISOString() }, ...filtered].slice(0, 50);
     await AsyncStorage.setItem(profileKey(STORAGE_KEYS.history, get().activeProfileId), JSON.stringify(next));
-    set({ history: next });
+    if (!quiet) set({ history: next });
   },
 
   loadEPG: async () => {

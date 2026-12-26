@@ -49,13 +49,17 @@ function NativeMiniPlayer({ src, isPlaying, muted = true, onReady, onError }: Pr
     } catch {}
   }, [src, player, isPlaying]);
 
+  // Each of these waits for Android's main thread, so only what changed is passed on.
+  const sent = useRef({ player, isPlaying, muted });
   useEffect(() => {
-    try { isPlaying ? player.play() : player.pause(); } catch {}
-  }, [isPlaying, player]);
-
-  useEffect(() => {
-    try { player.muted = muted; } catch {}
-  }, [muted, player]);
+    const was = sent.current;
+    sent.current = { player, isPlaying, muted };
+    if (was.player !== player) return;
+    try {
+      if (was.isPlaying !== isPlaying) isPlaying ? player.play() : player.pause();
+      if (was.muted !== muted) player.muted = muted;
+    } catch {}
+  }, [isPlaying, muted, player]);
 
   return (
     <View style={styles.container} pointerEvents="none">

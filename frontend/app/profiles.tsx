@@ -1,3 +1,4 @@
+import { focusGrow } from "@/src/theme/focus";
 import { IS_TIZEN } from "@/src/tv/is-tizen";
 import { goHome } from "@/src/utils/go-home";
 import { tvData } from "@/src/tv/page";
@@ -117,7 +118,7 @@ export default function Profiles() {
           style={({ focused, hovered }: any) => [
             styles.manageBtn,
             editMode && { backgroundColor: withAlpha(tint, 0.15), borderColor: withAlpha(tint, 0.5) },
-            (focused || hovered) && { borderColor: "#fff" },
+            (focused || hovered) && focusGrow,
           ]}
           testID="profiles-manage"
         >

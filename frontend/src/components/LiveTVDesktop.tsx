@@ -1,16 +1,24 @@
+import { useOnEnter } from "@/src/tv/enter-content";
+import { focusGrow } from "@/src/theme/focus";
 import { clockText } from "@/src/utils/clock";
 import { CategoryMenu, ChannelMenu } from "@/src/tv/list-menus";
 import { arrangeGroups, useListPrefs } from "@/src/store/list-prefs-store";
 import { TV_GUIDE_PAD, TvGuide } from "@/src/tv/TvGuide";
 import { useLiveReturn } from "@/src/tv/live-return";
 import { useLiveWide } from "@/src/tv/live-wide";
-import { TvCategories, tvSide } from "@/src/tv/TvLists";
+import { TvCategories } from "@/src/tv/TvLists";
+import { TV_SIDE_W as SIDE_W, tvSide } from "@/src/tv/side";
+import { rightClick, SideCategories } from "@/src/components/SideItem";
+import { SideSearch } from "@/src/components/SideSearch";
 import { useDeferredMount } from "@/src/tv/use-deferred-mount";
+import { useGrowing } from "@/src/hooks/use-growing";
+import { centreOn } from "@/src/tv/centre";
 import { IS_TIZEN } from "@/src/tv/is-tizen";
+import { androidTvFont, IS_ANDROID_TV, ON_TV, tvText, tvSize } from "@/src/tv/tv-size";
 import { tvToast } from "@/src/tv/setup";
 import React, { useMemo, useState, useEffect, useDeferredValue, useRef, useCallback } from "react";
 import { LOW_END } from "@/src/utils/perf";
-import { View, Text, StyleSheet, Pressable, ScrollView, TextInput, TouchableOpacity, Platform, FlatList, useWindowDimensions } from "react-native";
+import { View, Text, StyleSheet, Pressable, ScrollView, Platform, useWindowDimensions } from "react-native";
 import { FlashList } from "@shopify/flash-list";
 import { Image } from "expo-image";
 import { Ionicons } from "@expo/vector-icons";
@@ -27,7 +35,7 @@ import { sortLiveGroups } from "@/src/utils/sort-groups";
 import { cleanChannelName } from "@/src/utils/clean-name";
 import { ChannelAvatar } from "@/src/components/ChannelAvatar";
 import { useTheme } from "@/src/store/theme-store";
-import { colors, spacing, radius, font, screenBackground } from "@/src/theme/tokens";
+import { colors, spacing, radius, font as baseFont, screenBackground } from "@/src/theme/tokens";
 import type { Channel, EPGProgram } from "@/src/types/iptv";
 import type { Reminder } from "@/src/store/reminders-store";
 import MiniPlayer from "./MiniPlayer";
@@ -42,6 +50,7 @@ const NO_CHANNELS: Channel[] = [];
 const FAVS = "favs";
 
 const PIXELS_PER_MINUTE = 6;
+const ROW_H = tvSize(64, 60);
 // TV boxes draw the guide with a weak CPU: every programme block is a view, so keep the
 // window to the hours anyone browses from the couch (1h back, 5h ahead).
 // The Samsung TV build is a web page, but behaves like the other TVs here.
@@ -110,16 +119,16 @@ export default function LiveTVDesktop() {
   const activeProfile = useProfiles((s) => s.active());
   const blocked = useMemo(() => activeProfile?.blockedKeywords || [], [activeProfile?.blockedKeywords]);
   const { t, locale } = useI18n();
-  const dateLocale = IS_TIZEN ? (locale === "en" ? "en-GB" : "tr-TR") : undefined;
+  const dateLocale = ON_TV ? (locale === "en" ? "en-GB" : "tr-TR") : undefined;
   const { accentColor } = useTheme();
 
   // Small windows (laptops, half-screen): shrink the preview so the info panel keeps
   // room, and drop the toolbar's long labels instead of letting buttons overlap.
   const { width: winW } = useWindowDimensions();
-  const contentW = IS_TIZEN ? window.innerWidth : winW - 72 - 220; // nav rail + groups sidebar
+  const contentW = IS_TIZEN ? window.innerWidth : winW - 72 - SIDE_W; // nav rail + groups sidebar
   const compact = contentW < 1000;
   const previewH = Math.round(Math.min(320, Math.max(180, (contentW * 0.5 * 9) / 16)));
-  const channelColW = compact ? 210 : 260;
+  const channelColW = IS_ANDROID_TV ? 400 : compact ? 210 : 260;
 
   const sortedLiveGroups = useMemo(
     () => sortLiveGroups(playlist?.groups.live || [], playlist?.channels || []),
@@ -169,7 +178,15 @@ export default function LiveTVDesktop() {
   useEffect(() => {
     if (isFocused) setLeaving(false);
   }, [isFocused]);
-  const previewActive = isFocused && !leaving;
+  // Android TV: building the player holds the app up for a second, so the screen comes first.
+  const [settled, setSettled] = useState(!IS_ANDROID_TV);
+  useEffect(() => {
+    if (!IS_ANDROID_TV) return;
+    if (!isFocused) return setSettled(false);
+    const t = setTimeout(() => setSettled(true), 700);
+    return () => clearTimeout(t);
+  }, [isFocused]);
+  const previewActive = isFocused && !leaving && settled;
   // Samsung TV: back from a channel. Its stream goes on in the preview, with sound, and the
   // guide opens on it. Set while rendering, so that no other channel is started first.
   const box = useRef<any>(null);
@@ -199,7 +216,7 @@ export default function LiveTVDesktop() {
   const openFullscreen = (ch: Channel) => {
     pushRecent(ch.id);
     const go = () =>
-      router.push({ pathname: "/player", params: { url: ch.url, title: ch.name, kind: "live", itemId: ch.id, logo: ch.logo || "", ...(IS_TIZEN ? { group: activeGroup } : null) } });
+      router.push({ pathname: "/player", params: { url: ch.url, title: ch.name, kind: "live", itemId: ch.id, logo: ch.logo || "", group: activeGroup } });
     if (!IS_NATIVE) return go();
     // Already playing: the same video grows to the full screen.
     if (IS_TIZEN && streamChannel?.id === ch.id && handOver.current?.()) {
@@ -216,14 +233,14 @@ export default function LiveTVDesktop() {
     if (IS_NATIVE && previewChannel?.id === item.id) openFullscreen(item);
     else {
       setPreviewChannel(item);
-      if (IS_TIZEN) setSound(true);
+      if (ON_TV) setSound(true);
     }
   };
 
   useEffect(() => {
     // Samsung TV: the category follows the cursor. Keep the running preview meanwhile; the
     // account allows one connection and reconnecting on every step would block it.
-    if (IS_TIZEN && previewChannel) return;
+    if (ON_TV && previewChannel) return;
     if (channels.length > 0 && (!previewChannel || !channels.find(c => c.id === previewChannel.id))) {
       setPreviewChannel(channels[0]);
     }
@@ -342,6 +359,10 @@ export default function LiveTVDesktop() {
     gridScrollRef.current?.scrollTo({ x: clamped, y: 0, animated });
     noteScrollX(clamped);
   }, [noteScrollX]);
+  const revealProgram = useCallback((left: number) => {
+    const seen = winW - 96 - SIDE_W - channelColW;
+    if (left < gridScrollX.current || left > gridScrollX.current + seen - 240) scrollGridTo(Math.max(0, left - 60));
+  }, [scrollGridTo, winW, channelColW]);
   const goToNow = useCallback(() => {
     setDayOffset(0);
     // After the day switch re-renders the grid, put "now" a little in from the left edge.
@@ -391,21 +412,114 @@ export default function LiveTVDesktop() {
   // and starved the player's buffer. Give the lists no rows while hidden and put the
   // scroll position back when the screen returns.
   const listsReady = useDeferredMount();
-  const guideData = isFocused ? channels : NO_CHANNELS;
+  // Android keeps the size of a covered screen, so there the rows stay: drawing them all again
+  // on each return took a good part of a second.
+  const grow = useGrowing(channels, `${activeGroup}|${deferredSearch}`);
+  const guideData = (isFocused || Platform.OS === "android") && listsReady ? grow.rows : NO_CHANNELS;
+  // Android TV: back from a channel, the remote's focus goes to that channel.
+  const [claim, setClaim] = useState<string | null>(null);
+  const claimed = useRef(0);
+  useOnEnter("live", () => {
+    const at = Math.max(0, channels.findIndex((c) => c.id === previewChannel?.id));
+    if (!channels[at]) return;
+    grow.upTo(at);
+    const wait = at < grow.rows.length ? 0 : 200;
+    setTimeout(() => leftListRef.current?.scrollToOffset({ offset: Math.max(0, (at - 2) * ROW_H), animated: false }), wait);
+    setTimeout(() => setClaim(channels[at].id), wait + 120);
+    setTimeout(() => setClaim(null), wait + 700);
+  });
   useEffect(() => {
     if (!isFocused) return;
+    if (IS_ANDROID_TV && claimed.current !== visit) {
+      claimed.current = visit;
+      const at = channels.findIndex((c) => c.id === back.id);
+      if (at >= 0) {
+        grow.upTo(at);
+        listY.current = Math.max(0, (at - 2) * ROW_H);
+        setTimeout(() => setClaim(back.id), 350);
+        setTimeout(() => setClaim(null), 900);
+      }
+    }
     const t = setTimeout(() => {
       leftListRef.current?.scrollToOffset({ offset: listY.current, animated: false });
       rightListRef.current?.scrollToOffset({ offset: listY.current, animated: false });
       scrollGridTo(gridScrollX.current, false);
     }, 50);
     return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isFocused, scrollGridTo]);
 
   const rowExtra = useMemo(() => ({ previewChannel, favorites, accentColor }), [previewChannel, favorites, accentColor]);
   // Always the latest handlers behind one stable object, so rows don't re-render for them.
-  const rowActions = useRef({ press: onChannelPress, hover: prewarmChannel, favorite: toggleFavorite });
-  rowActions.current = { press: onChannelPress, hover: prewarmChannel, favorite: toggleFavorite };
+  const rowActions = useRef({ press: onChannelPress, hover: prewarmChannel, favorite: toggleFavorite, menu: setChannelMenu, cursor: (i: number) => centreOn(leftListRef, i) });
+  rowActions.current = { press: onChannelPress, hover: prewarmChannel, favorite: toggleFavorite, menu: setChannelMenu, cursor: (i: number) => centreOn(leftListRef, i) };
+
+  // Kept between redraws: this screen redraws often (preview, sound, clock) and on a TV box
+  // each pass over these lists took a tenth of a second.
+  const categories = useMemo(() => IS_TIZEN ? null : (
+    <SideCategories
+      scope="live"
+      items={groups}
+      active={activeGroup}
+      label={(g) => (g === ALL ? t("live.all") : g === FAVS ? t("live.favorites") : prettyGroup(g))}
+      accentColor={accentColor}
+      onSelect={setActiveGroup}
+      onHold={(g) => g !== ALL && g !== FAVS && setMenuFor(g)}
+    />
+  ), [groups, activeGroup, accentColor, t]);
+  const sync = useRef(syncScroll);
+  sync.current = syncScroll;
+  const channelList = useMemo(() => IS_TIZEN ? null : (
+    <FlashList
+      ref={leftListRef}
+      data={guideData}
+      onEndReached={grow.more}
+      onEndReachedThreshold={3}
+      keyExtractor={(c: Channel) => c.id}
+      showsVerticalScrollIndicator={false}
+      scrollEventThrottle={16}
+      onScroll={(e: any) => sync.current("left", e.nativeEvent.contentOffset.y)}
+      extraData={rowExtra}
+      renderItem={({ item, index }: { item: Channel; index: number }) => (
+        <ChannelRow
+            claimFocus={claim === item.id}
+          item={item}
+          index={index}
+          isSelected={previewChannel?.id === item.id}
+          isFavorite={!!favorites[item.id]}
+          accentColor={accentColor}
+          actions={rowActions}
+        />
+      )}
+    />
+  ), [guideData, grow.more, rowExtra, claim, previewChannel?.id, favorites, accentColor]);
+  const guideList = useMemo(() => IS_TIZEN ? null : (
+    <FlashList
+      ref={rightListRef}
+      data={guideData}
+      // Follows the channel column; see GridPane.
+      scrollEnabled={!IS_ANDROID_TV}
+      keyExtractor={(c: Channel) => c.id}
+      showsVerticalScrollIndicator={true}
+      scrollEventThrottle={16}
+      onScroll={(e: any) => sync.current("right", e.nativeEvent.contentOffset.y)}
+      renderItem={({ item }: { item: Channel }) => (
+        <GuideRow
+          channel={item}
+          progs={epgByChannel[item.epg_channel_id || ""]}
+          gridStart={gridStart}
+          now={now}
+          isSelected={previewChannel?.id === item.id}
+          accentColor={accentColor}
+          reminders={reminders}
+          onProgramPress={onProgramPress}
+          noScheduleLabel={t("epg.no_schedule")}
+          viewLeft={viewLeft}
+          onReveal={IS_ANDROID_TV ? revealProgram : undefined}
+        />
+      )}
+    />
+  ), [guideData, epgByChannel, gridStart, now, previewChannel?.id, accentColor, reminders, onProgramPress, t, viewLeft, revealProgram]);
 
   const previewEpg = previewChannel ? (epgByChannel[previewChannel.epg_channel_id || ""] || []) : [];
   const previewCurrentProg = previewEpg.find((p: any) => new Date(p.start).getTime() <= now && new Date(p.stop).getTime() > now);
@@ -420,25 +534,16 @@ export default function LiveTVDesktop() {
   return (
     <View ref={box} style={styles.container} {...(IS_TIZEN ? ({ dataSet: { tvlive: "1" } } as any) : null)}>
       {/* EXTREME LEFT SIDEBAR: GROUPS */}
-      <View style={[styles.sidebar, IS_TIZEN && tvSide.column]} {...({ dataSet: { tvside: "1" } } as any)}>
-        {IS_TIZEN && <Text style={tvSide.title}>{t("tab.live")}</Text>}
-        <View style={[styles.searchBox, IS_TIZEN && tvSide.search]}>
-          <Ionicons name="search" size={16} color={colors.textMuted} />
-          <TextInput
-            placeholder={t("live.search")}
-            placeholderTextColor={colors.textMuted}
-            value={search}
-            onChangeText={setSearch}
-            style={[styles.searchInput, IS_TIZEN && tvSide.searchText]}
-          />
-        </View>
+      <View style={[styles.sidebar, tvSide.column]} {...({ dataSet: { tvside: "1" } } as any)}>
+        <Text style={tvSide.title}>{t("tab.live")}</Text>
+        <SideSearch value={search} onChange={setSearch} placeholder={t("live.search")} />
         <FocusPressable
           onPress={() => router.push("/multiview")}
-          style={({ focused }: any) => [styles.multiViewBtn, IS_TIZEN && tvSide.search, focused && { borderColor: accentColor, backgroundColor: "rgba(255,255,255,0.1)" }]}
+          style={({ focused }: any) => [tvSide.search, tvSide.button, focused && { backgroundColor: "rgba(255,255,255,0.14)" }]}
           testID="live-multiview"
         >
           <Ionicons name="grid-outline" size={16} color="#fff" />
-          <Text style={[styles.multiViewText, IS_TIZEN && tvSide.searchText]}>Çoklu Ekran</Text>
+          <Text style={tvSide.buttonText}>Çoklu Ekran</Text>
         </FocusPressable>
         {menuFor && (
           <CategoryMenu
@@ -469,28 +574,7 @@ export default function LiveTVDesktop() {
             onHold={(g) => g !== ALL && g !== FAVS && setMenuFor(g)}
           />
         ) : (
-        <FlatList
-          data={groups}
-          keyExtractor={(g) => g}
-          renderItem={({ item: g }) => {
-            const isActive = activeGroup === g;
-            return (
-              <FocusPressable
-                onPress={() => setActiveGroup(g)}
-                style={({ focused }: any) => [
-                  styles.groupItem,
-                  isActive && { backgroundColor: accentColor },
-                  focused && !isActive && { backgroundColor: "rgba(255,255,255,0.1)" },
-                  focused && { borderLeftWidth: 3, borderLeftColor: isActive ? "#fff" : accentColor },
-                ]}
-              >
-                <Text style={[styles.groupText, isActive && styles.groupTextActive]}>
-                  {g === ALL ? t("live.all") : g === FAVS ? t("live.favorites") : prettyGroup(g)}
-                </Text>
-              </FocusPressable>
-            );
-          }}
-        />
+          categories
         )}
       </View>
 
@@ -584,7 +668,7 @@ export default function LiveTVDesktop() {
                               style={({ focused }: any) => [
                                 styles.remindBtn,
                                 on && { backgroundColor: accentColor, borderColor: accentColor },
-                                focused && { borderColor: "#fff" },
+                                focused && focusGrow,
                               ]}
                               testID="live-remind-next"
                             >
@@ -616,7 +700,7 @@ export default function LiveTVDesktop() {
                 <FocusPressable
                   key={offset}
                   onPress={() => { setDayOffset(offset); setTimeout(() => scrollGridTo(offset === 0 ? (((now - gridStart) / 60000) - 30) * PIXELS_PER_MINUTE : 18 * 60 * PIXELS_PER_MINUTE, false), 0); }}
-                  style={({ focused }: any) => [styles.dayChip, on && { backgroundColor: accentColor, borderColor: accentColor }, focused && { borderColor: "#fff" }]}
+                  style={({ focused }: any) => [styles.dayChip, on && { backgroundColor: accentColor, borderColor: accentColor }, focused && focusGrow]}
                   testID={`epg-day-${offset}`}
                 >
                   <Text style={[styles.dayChipText, on && { color: "#fff" }]}>{label}</Text>
@@ -634,7 +718,7 @@ export default function LiveTVDesktop() {
             <FocusPressable onPress={() => scrollGridTo(gridScrollX.current + HOUR_STEP_PX)} style={({ focused }: any) => [styles.navBtn, focused && { borderColor: accentColor }]} testID="epg-fwd">
               <Text style={styles.navBtnText}>{t("epg.fwd")}</Text>
             </FocusPressable>
-            <FocusPressable onPress={() => (hasGuide || !IS_TIZEN ? setHideNoGuide((v) => !v) : tvToast("Bu listede yayın akışı yok"))} style={({ focused }: any) => [styles.navBtn, hideNoGuide && { backgroundColor: withAlpha(accentColor, 0.25), borderColor: accentColor }, focused && { borderColor: "#fff" }]} testID="epg-hide-empty" accessibilityLabel={t("epg.hide_empty")}>
+            <FocusPressable onPress={() => (hasGuide || !IS_TIZEN ? setHideNoGuide((v) => !v) : tvToast("Bu listede yayın akışı yok"))} style={({ focused }: any) => [styles.navBtn, hideNoGuide && { backgroundColor: withAlpha(accentColor, 0.25), borderColor: accentColor }, focused && focusGrow]} testID="epg-hide-empty" accessibilityLabel={t("epg.hide_empty")}>
               <Ionicons name={hideNoGuide ? "eye-off" : "eye-off-outline"} size={14} color="#fff" />
               {!compact && <Text style={styles.navBtnText}>{t("epg.hide_empty")}</Text>}
             </FocusPressable>
@@ -672,36 +756,18 @@ export default function LiveTVDesktop() {
               <Ionicons name="search" size={16} color={colors.textMuted} />
               <Text style={styles.gridHeaderText}>Kanallar</Text>
             </View>
-            <FlashList
-              ref={leftListRef}
-              data={guideData}
-              keyExtractor={(c: Channel) => c.id}
-              showsVerticalScrollIndicator={false}
-              scrollEventThrottle={16}
-              onScroll={(e: any) => syncScroll("left", e.nativeEvent.contentOffset.y)}
-              extraData={rowExtra}
-              renderItem={({ item, index }: { item: Channel; index: number }) => (
-                <ChannelRow
-                  item={item}
-                  index={index}
-                  isSelected={previewChannel?.id === item.id}
-                  isFavorite={!!favorites[item.id]}
-                  accentColor={accentColor}
-                  actions={rowActions}
-                />
-              )}
-            />
+            {channelList}
           </View>
 
           {/* RIGHT COLUMN: Scrolling Grid */}
-          <ScrollView
+          <GridScroll
             ref={gridScrollRef}
             horizontal
             showsHorizontalScrollIndicator={true}
             style={styles.gridScrollArea}
             contentContainerStyle={{ width: TOTAL_WIDTH, flexDirection: "column" }}
             scrollEventThrottle={32}
-            onScroll={(e) => noteScrollX(e.nativeEvent.contentOffset.x)}
+            onScroll={(e: any) => noteScrollX(e.nativeEvent.contentOffset.x)}
           >
             {/* Timeline Header */}
             <View style={styles.timelineHeader}>
@@ -728,30 +794,9 @@ export default function LiveTVDesktop() {
             {/* Programs List. Needs an explicit width: inside the horizontal ScrollView a
                 flex child collapses to 0px wide, which left the whole guide blank. */}
             <View style={{ width: TOTAL_WIDTH, flex: 1 }}>
-            <FlashList
-              ref={rightListRef}
-              data={guideData}
-              keyExtractor={(c: Channel) => c.id}
-              showsVerticalScrollIndicator={true}
-              scrollEventThrottle={16}
-              onScroll={(e: any) => syncScroll("right", e.nativeEvent.contentOffset.y)}
-              renderItem={({ item }: { item: Channel }) => (
-                <GuideRow
-                  channel={item}
-                  progs={epgByChannel[item.epg_channel_id || ""]}
-                  gridStart={gridStart}
-                  now={now}
-                  isSelected={previewChannel?.id === item.id}
-                  accentColor={accentColor}
-                  reminders={reminders}
-                  onProgramPress={onProgramPress}
-                  noScheduleLabel={t("epg.no_schedule")}
-                  viewLeft={viewLeft}
-                />
-              )}
-            />
+            {guideList}
             </View>
-          </ScrollView>
+          </GridScroll>
         </View>
         )}
       </View>
@@ -760,6 +805,27 @@ export default function LiveTVDesktop() {
 }
 
 const fmtClock = clockText;
+
+/**
+ * Android TV: the guide's hours, moved by scrollTo only. Android makes every scrollable area
+ * focusable, so the remote landed on the empty grid, where Down paged through the list and OK
+ * did nothing.
+ */
+const GridPane = React.forwardRef<any, any>(function GridPane({ style, contentContainerStyle, onScroll, children }, ref) {
+  const [x, setX] = useState(0);
+  React.useImperativeHandle(ref, () => ({
+    scrollTo: (to: { x?: number }) => {
+      setX(to.x ?? 0);
+      onScroll?.({ nativeEvent: { contentOffset: { x: to.x ?? 0 } } });
+    },
+  }));
+  return (
+    <View style={[style, { overflow: "hidden" }]}>
+      <View style={[contentContainerStyle, { flex: 1, marginLeft: -x }]}>{children}</View>
+    </View>
+  );
+});
+const GridScroll: any = IS_ANDROID_TV ? GridPane : ScrollView;
 
 /**
  * One channel in the left column. Memoized: the list calls renderItem for every visible row
@@ -772,34 +838,48 @@ const ChannelRow = React.memo(function ChannelRow({
   isFavorite,
   accentColor,
   actions,
+  claimFocus,
 }: {
+  claimFocus?: boolean;
   item: Channel;
   index: number;
   isSelected: boolean;
   isFavorite: boolean;
   accentColor: string;
-  actions: React.MutableRefObject<{ press: (c: Channel) => void; hover: (c: Channel) => void; favorite: (i: any) => void }>;
+  actions: React.MutableRefObject<{ press: (c: Channel) => void; hover: (c: Channel) => void; favorite: (i: any) => void; menu: (c: Channel) => void; cursor: (i: number) => void }>;
 }) {
+  const heart = <Ionicons name={isFavorite ? "heart" : "heart-outline"} size={16} color={isFavorite ? colors.error : colors.textMuted} />;
   return (
     <FocusPressable
       style={({ focused }: any) => [
         styles.channelCell,
         isSelected && { backgroundColor: "rgba(255,255,255,0.05)" },
-        focused && { backgroundColor: "rgba(255,255,255,0.1)", borderLeftWidth: 3, borderLeftColor: accentColor },
+        focused && { backgroundColor: "#3a3a3a", borderLeftColor: accentColor },
       ]}
+      hasTVPreferredFocus={claimFocus}
+      onFocus={() => actions.current.cursor(index)}
       onPress={() => actions.current.press(item)}
+      onLongPress={() => actions.current.menu(item)}
+      {...rightClick(() => actions.current.menu(item))}
       // @ts-ignore - web-only hover event, used to prewarm the stream connection
       onHoverIn={() => actions.current.hover(item)}
     >
-      <Text style={styles.chNum}>{item.number || index + 1}</Text>
-      <View style={{ width: 32, height: 32, marginRight: 10, borderRadius: 4, overflow: "hidden" }}>
-        <ChannelAvatar name={item.name} logo={item.logo} imageStyle={styles.chLogo} textStyle={{ fontSize: 12 }} />
-      </View>
-      <Text style={[styles.chNameText, isSelected && { color: accentColor }]} numberOfLines={1}>{cleanChannelName(item.name)}</Text>
-      {item.catchup && <Ionicons name="time-outline" size={14} color={colors.textMuted} style={{ marginRight: 4 }} />}
-      <Pressable onPress={() => actions.current.favorite({ item_id: item.id, kind: "live", name: item.name, logo: item.logo, url: item.url })}>
-        <Ionicons name={isFavorite ? "heart" : "heart-outline"} size={16} color={isFavorite ? colors.error : colors.textMuted} />
-      </Pressable>
+      {({ focused }: any) => (
+        <>
+          <Text style={styles.chNum}>{item.number || index + 1}</Text>
+          <View style={{ width: 32, height: 32, marginRight: 10, borderRadius: 4, overflow: "hidden" }}>
+            <ChannelAvatar name={item.name} logo={item.logo} imageStyle={styles.chLogo} textStyle={{ fontSize: 12 }} />
+          </View>
+          <Text style={[styles.chNameText, isSelected && { color: focused ? "#fff" : accentColor }]} numberOfLines={1}>{cleanChannelName(item.name)}</Text>
+          {item.catchup && <Ionicons name="time-outline" size={14} color={colors.textMuted} style={{ marginRight: 4 }} />}
+          {/* Android TV: as a button the heart would take the remote's focus from the channel; hold OK there. */}
+          {IS_ANDROID_TV ? (
+            heart
+          ) : (
+            <Pressable onPress={() => actions.current.favorite({ item_id: item.id, kind: "live", name: item.name, logo: item.logo, url: item.url })}>{heart}</Pressable>
+          )}
+        </>
+      )}
     </FocusPressable>
   );
 });
@@ -819,6 +899,7 @@ const GuideRow = React.memo(function GuideRow({
   onProgramPress,
   noScheduleLabel,
   viewLeft,
+  onReveal,
 }: {
   channel: Channel;
   progs: EPGProgram[] | undefined;
@@ -830,6 +911,8 @@ const GuideRow = React.memo(function GuideRow({
   onProgramPress: (ch: Channel, prog: EPGProgram, action: "catchup" | "remind") => void;
   noScheduleLabel: string;
   viewLeft: number;
+  /** Android TV: the remote reached the programme at this position. */
+  onReveal?: (left: number) => void;
 }) {
   usePlayerSettings((s) => s.clock24);
   const gridEnd = gridStart + HOURS_TO_SHOW * 3600000;
@@ -856,13 +939,14 @@ const GuideRow = React.memo(function GuideRow({
         const isPast = e <= now;
         const progress = isLive ? Math.min(1, Math.max(0, (now - s) / (e - s))) : 0;
         const hasReminder = isFuture && !!reminders[reminderId(channel.id, p.start)];
-        const BlockTag: any = canCatchup || isFuture ? Pressable : View;
+        const BlockTag: any = canCatchup || isFuture ? (onReveal ? FocusPressable : Pressable) : View;
         const action = canCatchup ? "catchup" : isFuture ? "remind" : null;
         return (
           <BlockTag
             key={`${p.start}-${idx}`}
-            style={[styles.progBlock, { left, width }, isPast && { opacity: canCatchup ? 0.7 : 0.45 }, isLive && { backgroundColor: "rgba(255,255,255,0.08)", borderColor: accentColor }, canCatchup && { borderColor: accentColor, borderStyle: "dashed" }, hasReminder && { backgroundColor: "rgba(255,255,255,0.06)" }]}
+            style={onReveal && action ? ({ focused }: any) => [styles.progBlock, { left, width }, isPast && { opacity: canCatchup ? 0.7 : 0.45 }, isLive && { backgroundColor: "rgba(255,255,255,0.08)", borderColor: accentColor }, canCatchup && { borderColor: accentColor, borderStyle: "dashed" }, hasReminder && { backgroundColor: "rgba(255,255,255,0.06)" }, focused && { backgroundColor: "rgba(255,255,255,0.22)", opacity: 1 }] : [styles.progBlock, { left, width }, isPast && { opacity: canCatchup ? 0.7 : 0.45 }, isLive && { backgroundColor: "rgba(255,255,255,0.08)", borderColor: accentColor }, canCatchup && { borderColor: accentColor, borderStyle: "dashed" }, hasReminder && { backgroundColor: "rgba(255,255,255,0.06)" }]}
             {...(action ? { onPress: () => onProgramPress(channel, p, action) } : {})}
+            {...(action && onReveal ? { onFocus: () => onReveal(left) } : {})}
           >
             {isLive && (
               <View pointerEvents="none" style={[styles.liveFill, { width: `${progress * 100}%`, backgroundColor: withAlpha(accentColor, 0.18) }]} />
@@ -882,12 +966,11 @@ const GuideRow = React.memo(function GuideRow({
   );
 });
 
+const font = androidTvFont(baseFont);
+
 const styles = StyleSheet.create({
   container: { flex: 1, flexDirection: "row", backgroundColor: screenBackground },
-  sidebar: { width: 220, backgroundColor: colors.surfaceSecondary, borderRightWidth: 1, borderColor: colors.border },
-  searchBox: { flexDirection: "row", alignItems: "center", gap: 8, backgroundColor: colors.border, margin: spacing.md, paddingHorizontal: spacing.md, paddingVertical: 8, borderRadius: radius.md },
-  // @ts-ignore
-  searchInput: { flex: 1, color: colors.onSurface, fontSize: font.base, padding: 0, outlineStyle: "none" as any },
+  sidebar: { width: SIDE_W, backgroundColor: colors.surfaceSecondary, borderRightWidth: 1, borderColor: colors.border },
   multiViewBtn: { flexDirection: "row", alignItems: "center", gap: 8, marginHorizontal: spacing.md, marginBottom: spacing.md, paddingHorizontal: spacing.md, paddingVertical: 8, borderRadius: radius.md, backgroundColor: "rgba(255,255,255,0.05)", borderWidth: 2, borderColor: "transparent" },
   multiViewText: { color: colors.onSurface, fontSize: font.sm, fontWeight: "700" },
   groupItem: { paddingHorizontal: spacing.lg, paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: colors.border },
@@ -905,62 +988,62 @@ const styles = StyleSheet.create({
   infoWrapper: { flex: 1, minWidth: 0, padding: spacing.lg, backgroundColor: colors.surfaceSecondary, borderLeftWidth: 1, borderColor: colors.border },
   infoChHeader: { flexDirection: "row", alignItems: "center", gap: 16, marginBottom: 24, borderBottomWidth: 1, borderColor: colors.border, paddingBottom: 16 },
   infoChLogo: { width: 64, height: 64, borderRadius: 8, backgroundColor: colors.surface },
-  infoChName: { color: colors.onSurface, fontSize: IS_TIZEN ? 26 : 20, fontWeight: "800", textTransform: "uppercase" },
-  infoChGroup: { color: colors.textMuted, fontSize: IS_TIZEN ? 18 : 13, marginTop: 2, textTransform: "uppercase" },
+  infoChName: { color: colors.onSurface, fontSize: tvText(26, 20), fontWeight: "800", textTransform: "uppercase" },
+  infoChGroup: { color: colors.textMuted, fontSize: tvText(18, 13), marginTop: 2, textTransform: "uppercase" },
   
   infoProgBox: { flex: 1 },
-  infoNowPlaying: { color: colors.textMuted, fontSize: IS_TIZEN ? 16 : 12, textTransform: "uppercase", fontWeight: "700", marginBottom: 6 },
+  infoNowPlaying: { color: colors.textMuted, fontSize: tvText(16, 12), textTransform: "uppercase", fontWeight: "700", marginBottom: 6 },
   infoProgTitle: { color: colors.onSurface, fontSize: 24, fontWeight: "700", marginBottom: 12 },
   progMeta: { flexDirection: "row", alignItems: "center", gap: 16, marginBottom: 12 },
-  progTime: { color: colors.textMuted, fontSize: IS_TIZEN ? 18 : 14, fontWeight: "600" },
-  progDuration: { color: colors.textMuted, fontSize: 14 },
+  progTime: { color: colors.textMuted, fontSize: tvText(18, 14), fontWeight: "600" },
+  progDuration: { color: colors.textMuted, fontSize: tvText(17, 14) },
   progressTrack: { height: 4, backgroundColor: colors.border, borderRadius: 2, marginBottom: 16, overflow: "hidden" },
   progressFill: { height: "100%", borderRadius: 2 },
-  infoProgDesc: { color: colors.textMuted, fontSize: IS_TIZEN ? 18 : 14, lineHeight: IS_TIZEN ? 26 : 22 },
+  infoProgDesc: { color: colors.textMuted, fontSize: tvText(18, 14), lineHeight: ON_TV ? 26 : 22 },
   upNextBox: { marginTop: 24, paddingTop: 16, borderTopWidth: 1, borderColor: colors.border },
   remindBtn: { flexDirection: "row", alignItems: "center", gap: 6, alignSelf: "flex-start", marginTop: 10, paddingVertical: 6, paddingHorizontal: 12, borderRadius: radius.pill, borderWidth: 2, borderColor: colors.borderStrong },
-  remindText: { color: "#fff", fontSize: 12, fontWeight: "700" },
-  upNextTitle: { color: colors.onSurface, fontSize: 16, fontWeight: "600", marginBottom: 4 },
+  remindText: { color: "#fff", fontSize: tvText(16, 12), fontWeight: "700" },
+  upNextTitle: { color: colors.onSurface, fontSize: tvText(20, 16), fontWeight: "600", marginBottom: 4 },
   
   gridContainer: { flex: 1, flexDirection: "row", backgroundColor: colors.surface },
   gridLeftCol: { width: 260, borderRightWidth: 1, borderColor: colors.border, backgroundColor: colors.surfaceSecondary, zIndex: 10 },
   gridHeaderLeft: { height: 40, flexDirection: "row", alignItems: "center", paddingHorizontal: spacing.md, gap: 8, borderBottomWidth: 1, borderColor: colors.border, backgroundColor: colors.surfaceSecondary },
-  gridHeaderText: { color: colors.textMuted, fontSize: 12, fontWeight: "700" },
-  channelCell: { flexDirection: "row", alignItems: "center", height: 60, paddingHorizontal: spacing.md, borderBottomWidth: 1, borderColor: colors.border },
-  chNum: { color: colors.textMuted, fontSize: 12, width: 28 },
+  gridHeaderText: { color: colors.textMuted, fontSize: tvText(16, 12), fontWeight: "700" },
+  channelCell: { flexDirection: "row", alignItems: "center", borderLeftWidth: 3, borderLeftColor: "transparent", height: ROW_H, paddingHorizontal: spacing.md, borderBottomWidth: 1, borderColor: colors.border },
+  chNum: { color: colors.textMuted, fontSize: tvText(16, 12), width: ON_TV ? 44 : 28 },
   chLogo: { width: 32, height: 32, borderRadius: 4, backgroundColor: colors.border },
-  chNameText: { color: colors.onSurface, fontSize: 13, fontWeight: "600", flex: 1, textTransform: "uppercase" },
+  chNameText: { color: colors.onSurface, fontSize: tvText(20, 13), fontWeight: "600", flex: 1, textTransform: "uppercase" },
   
   gridScrollArea: { flex: 1, backgroundColor: colors.surface, position: "relative" },
   timelineHeader: { height: 40, flexDirection: "row", borderBottomWidth: 1, borderColor: colors.border, backgroundColor: colors.surfaceSecondary },
   timeSlot: { justifyContent: "center", paddingLeft: 8, borderLeftWidth: 1, borderColor: colors.border },
-  timeSlotText: { color: colors.textMuted, fontSize: 12, fontWeight: "600" },
+  timeSlotText: { color: colors.textMuted, fontSize: tvText(17, 12), fontWeight: "600" },
   
   currentTimeLine: { position: "absolute", top: 40, bottom: 0, width: 2, zIndex: 20 },
   nowPill: { position: "absolute", top: 9, width: 56, height: 22, borderRadius: 11, alignItems: "center", justifyContent: "center", zIndex: 21 },
-  nowPillText: { color: "#fff", fontSize: 11, fontWeight: "800", fontVariant: ["tabular-nums"] },
+  nowPillText: { color: "#fff", fontSize: tvText(14, 11), fontWeight: "800", fontVariant: ["tabular-nums"] },
   liveFill: { position: "absolute", left: 0, top: 0, bottom: 0 },
 
-  guideBar: { height: IS_TIZEN ? 54 : 48, flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: spacing.md, borderBottomWidth: 1, borderColor: colors.border, backgroundColor: colors.surfaceSecondary },
-  guideDay: { color: colors.onSurface, fontSize: IS_TIZEN ? 19 : 14, fontWeight: "800", minWidth: 150 },
+  guideBar: { height: ON_TV ? 54 : 48, flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: spacing.md, borderBottomWidth: 1, borderColor: colors.border, backgroundColor: colors.surfaceSecondary },
+  guideDay: { color: colors.onSurface, fontSize: tvText(19, 14), fontWeight: "800", minWidth: 150 },
   dayChips: { flexDirection: "row", gap: 6, flex: 1, minWidth: 0, overflow: "hidden" },
   dayChip: { paddingHorizontal: 12, paddingVertical: 5, borderRadius: radius.pill, borderWidth: 1, borderColor: colors.borderStrong },
-  dayChipText: { color: colors.textMuted, fontSize: IS_TIZEN ? 17 : 12, fontWeight: "700" },
+  dayChipText: { color: colors.textMuted, fontSize: tvText(17, 12), fontWeight: "700" },
   hourNav: { flexDirection: "row", gap: 6 },
   navBtn: { flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: 12, paddingVertical: 5, borderRadius: radius.md, borderWidth: 1, borderColor: colors.borderStrong },
-  navBtnText: { color: colors.onSurface, fontSize: IS_TIZEN ? 17 : 12, fontWeight: "700" },
+  navBtnText: { color: colors.onSurface, fontSize: tvText(17, 12), fontWeight: "700" },
 
   badgeRow: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 6, marginTop: 8 },
-  badge: { color: colors.onSurface, fontSize: IS_TIZEN ? 15 : 11, fontWeight: "800", paddingHorizontal: 7, paddingVertical: 2, borderRadius: 5, borderWidth: 1, borderColor: colors.borderStrong, overflow: "hidden" },
+  badge: { color: colors.onSurface, fontSize: tvText(15, 11), fontWeight: "800", paddingHorizontal: 7, paddingVertical: 2, borderRadius: 5, borderWidth: 1, borderColor: colors.borderStrong, overflow: "hidden" },
   bufferBadge: { flexDirection: "row", alignItems: "center", gap: 5, paddingHorizontal: 7, paddingVertical: 2, borderRadius: 5, backgroundColor: "rgba(255,255,255,0.06)" },
   bufferDot: { width: 7, height: 7, borderRadius: 4 },
-  bufferText: { color: colors.textMuted, fontSize: 11, fontWeight: "700" },
+  bufferText: { color: colors.textMuted, fontSize: tvText(15, 11), fontWeight: "700" },
   
-  programsRow: { height: 60, borderBottomWidth: 1, borderColor: colors.border, position: "relative" },
+  programsRow: { height: ROW_H, borderBottomWidth: 1, borderColor: colors.border, position: "relative" },
   progBlock: { position: "absolute", height: "100%", justifyContent: "center", paddingHorizontal: 12, borderLeftWidth: 1, borderColor: colors.border, backgroundColor: colors.surface },
-  progBlockTitle: { color: colors.onSurface, fontSize: 13, fontWeight: "500", marginBottom: 2 },
-  progBlockTime: { color: colors.textMuted, fontSize: 11 },
+  progBlockTitle: { color: colors.onSurface, fontSize: tvText(18, 13), fontWeight: "500", marginBottom: 2 },
+  progBlockTime: { color: colors.textMuted, fontSize: tvText(14, 11) },
   
   noDataRow: { position: "absolute", left: 0, right: 0, top: 6, bottom: 6, justifyContent: "center", paddingLeft: 16, borderRadius: radius.md, backgroundColor: "rgba(255,255,255,0.03)" },
-  noDataText: { color: colors.textMuted, fontSize: 12, opacity: 0.6 }
+  noDataText: { color: colors.textMuted, fontSize: tvText(17, 12), opacity: 0.6 }
 });

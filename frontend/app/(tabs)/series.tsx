@@ -1,14 +1,19 @@
+import { useEntered, useOnEnter } from "@/src/tv/enter-content";
 import { CategoryMenu } from "@/src/tv/list-menus";
 import { arrangeGroups, useListPrefs } from "@/src/store/list-prefs-store";
 import { usePlayerSettings } from "@/src/store/player-settings-store";
 import { sortVod, VOD_SORTS } from "@/src/utils/sort-vod";
 import { FocusPressable } from "@/src/components/FocusPressable";
-import { TvCategories, TvPosterGrid, tvSide } from "@/src/tv/TvLists";
+import { TvCategories, TvPosterGrid} from "@/src/tv/TvLists";
+import { tvSide } from "@/src/tv/side";
 import { useDeferredMount } from "@/src/tv/use-deferred-mount";
+import { useGrowing } from "@/src/hooks/use-growing";
+import { centreOn } from "@/src/tv/centre";
 import { IS_TIZEN } from "@/src/tv/is-tizen";
+import { androidTvFont, tvSize } from "@/src/tv/tv-size";
 import { ratioBox, ratioFill } from "@/src/tv/aspect";
-import React, { useMemo, useState, useDeferredValue } from "react";
-import { View, Text, StyleSheet, TextInput, Platform, Pressable, ActivityIndicator, FlatList } from "react-native";
+import React, { useMemo, useState, useDeferredValue, useRef } from "react";
+import { View, Text, StyleSheet, Platform, Pressable, ActivityIndicator, FlatList } from "react-native";
 import { FlashList } from "@shopify/flash-list";
 import { FocusMemoryScope, useRememberedFocus } from "@/src/hooks/use-focus-memory";
 import type { Series } from "@/src/types/iptv";
@@ -23,14 +28,15 @@ import { useI18n } from "@/src/store/i18n-store";
 import { useTheme } from "@/src/store/theme-store";
 import { filterSeries } from "@/src/utils/content-filter";
 import { PosterArt, FocusRing, CARD_GUTTER } from "@/src/components/PosterArt";
-import { CategoryItem } from "@/src/components/CategoryItem";
+import { SideCategories } from "@/src/components/SideItem";
+import { SideSearch } from "@/src/components/SideSearch";
 import { PhoneCategoryBar, prettyGroup } from "@/src/components/PhoneCategoryBar";
 import { focusScale } from "@/src/utils/perf";
-import { colors, spacing, radius, font, screenBackground } from "@/src/theme/tokens";
+import { colors, spacing, radius, font as baseFont, screenBackground } from "@/src/theme/tokens";
 import { cleanIPTVName } from "@/src/utils/clean-name";
 
 const MemoizedSeriesCard = React.memo(SeriesCard, (prev, next) => {
-  return prev.item.id === next.item.id && prev.COL === next.COL && prev.GAP === next.GAP && prev.gutter === next.gutter;
+  return prev.item.id === next.item.id && prev.index === next.index && prev.COL === next.COL && prev.GAP === next.GAP && prev.gutter === next.gutter;
 });
 
 const ALL = "all";
@@ -47,18 +53,19 @@ const WEB_GRID_PROPS = (cols: number) => ({
   removeClippedSubviews: true,
 });
 
-function SeriesCard({ item, router, COL, GAP, gutter = CARD_GUTTER }: any) {
+function SeriesCard({ item, first, index, list, router, COL, GAP, gutter = CARD_GUTTER }: any) {
+  const entered = useEntered("series", !!first);
   const [focused, setFocused] = useState(false);
   const { hasTVPreferredFocus, onFocusRemember } = useRememberedFocus(item.id);
   return (
     <View style={{ width: "100%", paddingVertical: GAP / 2, paddingHorizontal: gutter }}>
       <Pressable
-        onFocus={() => { setFocused(true); onFocusRemember(); }}
+        onFocus={() => { setFocused(true); onFocusRemember(); centreOn(list, index); }}
         onBlur={() => setFocused(false)}
         onPress={() => router.push({ pathname: "/series/[id]", params: { id: item.id } })}
         style={[{ width: "100%", ...ratioBox(2 / 3) }, focused && { transform: [{ scale: focusScale(1.05) }] }]}
         focusable={true}
-        hasTVPreferredFocus={hasTVPreferredFocus}
+        hasTVPreferredFocus={entered || hasTVPreferredFocus}
       >
         <PosterArt style={ratioFill} uri={item.logo} title={cleanIPTVName(item.name)} recyclingKey={item.id} />
         <FocusRing visible={focused} />
@@ -70,7 +77,9 @@ function SeriesCard({ item, router, COL, GAP, gutter = CARD_GUTTER }: any) {
 
 
 
-export default function SeriesScreen() {
+function SeriesScreen() {
+  const gridRef = useRef<any>(null);
+  useOnEnter("series", () => gridRef.current?.scrollToOffset({ offset: 0, animated: false }));
   const router = useRouter();
   const playlist = useIPTV((s) => s.playlist);
   const vodsLoading = useIPTV((s) => s.vodsLoading);
@@ -108,6 +117,8 @@ export default function SeriesScreen() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [playlist, group, deferredSearch, blocked, sort, prefs]);
 
+  const grow = useGrowing(items, `${group}|${deferredSearch}|${sort}`);
+
   if (!playlist) return <SafeAreaView style={styles.empty}><Text style={styles.emptyText}>{t("home.no_playlist") || "Çalma listesi yok"}</Text></SafeAreaView>;
 
   return (
@@ -115,28 +126,25 @@ export default function SeriesScreen() {
     <View style={[styles.container, isPhone && { flexDirection: "column" }]}>
       {/* SIDEBAR (TV/tablet/desktop; phones get PhoneCategoryBar) */}
       {!isPhone && (
-      <View style={[styles.sidebar, IS_TIZEN && tvSide.column]} {...(IS_TIZEN ? ({ dataSet: { tvside: "1" } } as any) : null)}>
-        {IS_TIZEN && <Text style={tvSide.title}>{t("series.title")}</Text>}
-        <View style={[styles.searchBox, IS_TIZEN && tvSide.search]}>
-          <Ionicons name="search" size={16} color={colors.textMuted} />
-          <TextInput
-            placeholder={t("series.search")}
-            placeholderTextColor={colors.textMuted}
-            value={search}
-            onChangeText={setSearch}
-            style={[styles.searchInput, IS_TIZEN && tvSide.searchText]}
-          />
-        </View>
-        {IS_TIZEN && (
-          <FocusPressable
-            onPress={() => setSort(VOD_SORTS[(VOD_SORTS.findIndex((o) => o.value === sort) + 1) % VOD_SORTS.length].value)}
-            style={({ focused }: any) => [tvSide.search, { flexDirection: "row", alignItems: "center", gap: 8 }, focused && { backgroundColor: "rgba(255,255,255,0.14)" }]}
-            testID="vod-sort"
-          >
-            <Ionicons name="swap-vertical" size={18} color="#fff" />
-            <Text style={{ color: "#fff", fontSize: 18, fontWeight: "600" }}>{`Sıra: ${VOD_SORTS.find((o) => o.value === sort)?.label}`}</Text>
-          </FocusPressable>
+      <View style={[styles.sidebar, tvSide.column]} {...(IS_TIZEN ? ({ dataSet: { tvside: "1" } } as any) : null)}>
+        <Text style={tvSide.title}>{t("series.title")}</Text>
+        <SideSearch value={search} onChange={setSearch} placeholder={t("series.search")} />
+        <FocusPressable
+          onPress={() => setSort(VOD_SORTS[(VOD_SORTS.findIndex((o) => o.value === sort) + 1) % VOD_SORTS.length].value)}
+          style={({ focused }: any) => [tvSide.search, tvSide.button, focused && { backgroundColor: "rgba(255,255,255,0.14)" }]}
+          testID="vod-sort"
+        >
+          <Ionicons name="swap-vertical" size={tvSize(18, 16)} color="#fff" />
+          <Text style={tvSide.buttonText}>{`Sıra: ${VOD_SORTS.find((o) => o.value === sort)?.label}`}</Text>
+        </FocusPressable>
+        {IS_TIZEN ? (
+          <TvCategories items={groups} active={group} label={(g) => (g === ALL ? t("live.all") : prettyGroup(g))} accentColor={accentColor} onSelect={setGroup} onHold={(g) => g !== ALL && setMenuFor(g)} />
+        ) : (
+          <SideCategories scope="series" items={groups} active={group} label={(g) => (g === ALL ? t("live.all") : prettyGroup(g))} accentColor={accentColor} onSelect={setGroup} onHold={(g) => g !== ALL && setMenuFor(g)} />
         )}
+      </View>
+      )}
+
         {menuFor && (
           <CategoryMenu
             kind="series"
@@ -147,28 +155,6 @@ export default function SeriesScreen() {
             onClose={() => setMenuFor(null)}
           />
         )}
-        {IS_TIZEN ? (
-          <TvCategories items={groups} active={group} label={(g) => (g === ALL ? t("live.all") : prettyGroup(g))} accentColor={accentColor} onSelect={setGroup} onHold={(g) => g !== ALL && setMenuFor(g)} />
-        ) : (
-        <FlatList
-          data={groups}
-          keyExtractor={(g) => g}
-          renderItem={({ item: g }) => {
-            const isActive = group === g;
-            return (
-              <CategoryItem
-                label={g === ALL ? t("live.all") : prettyGroup(g)}
-                active={isActive}
-                accentColor={accentColor}
-                onPress={() => setGroup(g)}
-              />
-            );
-          }}
-        />
-        )}
-      </View>
-      )}
-
       {/* CONTENT */}
       <View style={styles.content}>
         <SafeAreaView edges={["top"]} style={isTVStyle && { paddingTop: spacing.md }}>
@@ -184,8 +170,9 @@ export default function SeriesScreen() {
               allLabel={t("live.all")}
               allKey={ALL}
               accentColor={accentColor}
+              onHold={(g) => g !== ALL && setMenuFor(g)}
             />
-          ) : !isTVStyle && <Text style={styles.title}>{t("series.title")}</Text>}
+          ) : null}
         </SafeAreaView>
 
         {vodsLoading && items.length === 0 ? (
@@ -203,21 +190,24 @@ export default function SeriesScreen() {
           />
         ) : (
           gridReady && <PosterGrid
-            data={items}
+            ref={gridRef}
+            data={grow.rows}
+            onEndReached={grow.more}
+            onEndReachedThreshold={3}
             numColumns={COL}
             key={`grid-${COL}`}
             keyExtractor={(i: Series) => i.id}
             contentContainerStyle={{ paddingLeft: isPhone ? spacing.md - GUTTER : spacing.lg - CARD_GUTTER, // TV: keep the last column clear of the screen edge (overscan).
               paddingRight: isPhone ? spacing.md - GUTTER : isTVStyle ? 40 : spacing.lg - CARD_GUTTER, paddingTop: isPhone ? spacing.md : 20, paddingBottom: 140 }}
             keyboardDismissMode="on-drag"
-            renderItem={({ item }: { item: Series }) =>
+            renderItem={({ item, index }: { item: Series; index: number }) =>
               IS_WEB ? (
                 // FlatList rows don't size cells; FlashList does (1/COL each).
                 <View style={{ width: `${100 / COL}%` }}>
-                  <MemoizedSeriesCard item={item} router={router} COL={COL} GAP={GAP} gutter={GUTTER} />
+                  <MemoizedSeriesCard item={item} first={index === 0} index={index} list={gridRef} router={router} COL={COL} GAP={GAP} gutter={GUTTER} />
                 </View>
               ) : (
-                <MemoizedSeriesCard item={item} router={router} COL={COL} GAP={GAP} gutter={GUTTER} />
+                <MemoizedSeriesCard item={item} first={index === 0} index={index} list={gridRef} router={router} COL={COL} GAP={GAP} gutter={GUTTER} />
               )
             }
             {...(IS_WEB ? WEB_GRID_PROPS(COL) : null)}
@@ -230,12 +220,11 @@ export default function SeriesScreen() {
   );
 }
 
+const font = androidTvFont(baseFont);
+
 const styles = StyleSheet.create({
   container: { flex: 1, flexDirection: "row", backgroundColor: screenBackground },
   sidebar: { width: 220, backgroundColor: colors.surfaceSecondary, borderRightWidth: 1, borderColor: colors.border },
-  searchBox: { flexDirection: "row", alignItems: "center", gap: 8, backgroundColor: colors.border, margin: spacing.md, paddingHorizontal: spacing.md, paddingVertical: 8, borderRadius: radius.md },
-  // @ts-ignore
-  searchInput: { flex: 1, color: colors.onSurface, fontSize: font.base, padding: 0, outlineStyle: "none" as any },
   groupItem: { paddingHorizontal: spacing.lg, paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: colors.border },
   groupText: { color: colors.textMuted, fontSize: font.sm, fontWeight: "600", textTransform: "uppercase" },
   groupTextActive: { color: colors.onSurface, fontWeight: "800" },
@@ -249,3 +238,9 @@ const styles = StyleSheet.create({
   cardName: { color: colors.onSurface, fontSize: font.sm, fontWeight: "600", paddingHorizontal: 4, marginTop: 10, opacity: 0.75 },
   cardNameFocused: { opacity: 1 },
 });
+
+// The router redraws every tab whenever the screen changes; without props this stops there.
+const SeriesScreenScreen = React.memo(SeriesScreen);
+export default function SeriesScreenTab() {
+  return <SeriesScreenScreen />;
+}

@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from "react";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { Platform, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 
@@ -7,7 +7,15 @@ import { useIPTV } from "@/src/store/iptv-store";
 import { usePlayerSettings } from "@/src/store/player-settings-store";
 import { useTheme } from "@/src/store/theme-store";
 import { TvMenu } from "@/src/tv/TvMenu";
-import { TvPosterGrid, TV_SIDE_W, tvSide } from "@/src/tv/TvLists";
+import { TvPosterGrid } from "@/src/tv/TvLists";
+import { TV_SIDE_W, tvSide } from "@/src/tv/side";
+import { IS_ANDROID_TV, tvSize, tvText } from "@/src/tv/tv-size";
+import { IS_TIZEN } from "@/src/tv/is-tizen";
+import { SideItem } from "@/src/components/SideItem";
+import { LibraryGrid } from "@/src/components/LibraryGrid";
+import { BackButton } from "@/src/components/BackButton";
+import { useResponsive } from "@/src/hooks/use-responsive";
+import { SafeAreaView } from "react-native-safe-area-context";
 import { tvToast } from "@/src/tv/setup";
 import { enterContent } from "@/src/tv/spatial-nav";
 import { clockText } from "@/src/utils/clock";
@@ -19,9 +27,11 @@ export type LibraryTab = "favorites" | "history" | "watchlist";
 
 const TABS: { id: LibraryTab; label: string; icon: React.ComponentProps<typeof Ionicons>["name"]; empty: string }[] = [
   { id: "history", label: "İzleme Geçmişi", icon: "time-outline", empty: "İzlediğin film, dizi ve kanallar burada görünür." },
-  { id: "favorites", label: "Favoriler", icon: "heart-outline", empty: "Bir filmin sayfasındaki kalple ya da kanalda OK'a basılı tutarak favori ekle." },
+  { id: "favorites", label: "Favoriler", icon: "heart-outline", empty: "Bir filmin sayfasındaki kalple ya da kanala basılı tutarak favori ekle." },
   { id: "watchlist", label: "İzleme Listesi", icon: "bookmark-outline", empty: "Film ve dizi sayfalarından listeye ekle." },
 ];
+
+const IS_COMPUTER = Platform.OS === "web" && !IS_TIZEN;
 
 type Row = FavoriteItem & { id: string; saved: FavoriteItem | HistoryItem };
 
@@ -39,7 +49,7 @@ function when(iso?: string): string {
 const progress = (i: FavoriteItem | HistoryItem) =>
   "position" in i && i.kind !== "live" && i.duration > 0 ? Math.min(1, i.position / i.duration) : 0;
 
-/** Watch history, favourites and the watch list on the Samsung TV, laid out like the settings. */
+/** Watch history, favourites and the watch list, laid out like the settings; on a phone the choices are on top. */
 export function TvLibrary({ initial }: { initial: LibraryTab }) {
   const router = useRouter();
   const { accentColor } = useTheme();
@@ -97,8 +107,36 @@ export function TvLibrary({ initial }: { initial: LibraryTab }) {
   };
 
   const current = TABS.find((t) => t.id === tab)!;
+  const { isPhone } = useResponsive();
   return (
-    <View style={styles.root}>
+    <View style={[styles.root, isPhone && { flexDirection: "column" }]}>
+      {isPhone && (
+        <SafeAreaView edges={["top"]}>
+          <View style={styles.phoneHead}>
+            <BackButton router={router} />
+            <Text style={styles.title}>Kütüphane</Text>
+          </View>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips}>
+            {TABS.map((t) => (
+              <Pressable key={t.id} onPress={() => setTab(t.id)} style={[styles.chip, t.id === tab && { backgroundColor: accentColor }]} testID={`fav-tab-${t.id}`}>
+                <Text style={[styles.chipText, t.id === tab && { color: "#fff", fontWeight: "800" }]}>{t.label}</Text>
+              </Pressable>
+            ))}
+          </ScrollView>
+        </SafeAreaView>
+      )}
+      {!isPhone && !IS_TIZEN && (
+        <View style={tvSide.column}>
+          <View style={styles.sideHead}>
+            {!IS_ANDROID_TV && <BackButton router={router} />}
+            <Text style={[tvSide.title, !IS_ANDROID_TV && { marginLeft: 0, marginBottom: 0 }]}>Kütüphane</Text>
+          </View>
+          {TABS.map((t, i) => (
+            <SideItem last={i === TABS.length - 1} scope="library" key={t.id} label={t.label} icon={t.icon} count={lists[t.id].length} active={t.id === tab} accentColor={accentColor} onSelect={() => setTab(t.id)} testID={`fav-tab-${t.id}`} />
+          ))}
+        </View>
+      )}
+      {IS_TIZEN && (
       <View style={tvSide.column} {...({ dataSet: { tvside: "1" } } as any)}>
         <Text style={tvSide.title}>Kütüphane</Text>
         {TABS.map((t) => {
@@ -120,12 +158,15 @@ export function TvLibrary({ initial }: { initial: LibraryTab }) {
           );
         })}
       </View>
-      <View style={styles.pane} {...({ dataSet: { tvpane: "1" } } as any)}>
+      )}
+      <View style={[styles.pane, isPhone && { paddingTop: 12 }]} {...({ dataSet: { tvpane: "1" } } as any)}>
         <View style={styles.head}>
           <Text style={styles.title}>{current.label}</Text>
-          {items.length > 0 && <Text style={styles.hint}>Kaldırmak için OK&apos;a basılı tut</Text>}
+          {items.length > 0 && <Text style={styles.hint}>{IS_TIZEN || IS_ANDROID_TV ? "Kaldırmak için OK'a basılı tut" : IS_COMPUTER ? "Kaldırmak için sağ tıkla" : "Kaldırmak için basılı tut"}</Text>}
         </View>
-        {items.length ? (
+        {items.length && !IS_TIZEN ? (
+          <LibraryGrid key={tab} items={items} accentColor={accentColor} note={note} progress={(i) => progress(i.saved)} onOpen={open} onHold={setMenuFor} />
+        ) : items.length ? (
           <TvPosterGrid
             items={items}
             cols={6}
@@ -162,16 +203,21 @@ export function TvLibrary({ initial }: { initial: LibraryTab }) {
 }
 
 const styles = StyleSheet.create({
+  phoneHead: { flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: 16, paddingVertical: 8 },
+  sideHead: { flexDirection: "row", alignItems: "center", gap: 6, marginBottom: tvSize(0, 14) },
+  chips: { paddingHorizontal: 16, gap: 8 },
+  chip: { height: 36, paddingHorizontal: 14, borderRadius: 18, justifyContent: "center", backgroundColor: "rgba(255,255,255,0.07)" },
+  chipText: { color: "#9CA3AF", fontSize: 13, fontWeight: "600" },
   root: { flex: 1, flexDirection: "row", backgroundColor: "#000" },
   item: { flexDirection: "row", alignItems: "center", gap: 14, height: 62, paddingRight: 14, borderRadius: 10, overflow: "hidden", marginBottom: 4 },
   bar: { width: 4, height: 28, borderRadius: 2 },
   label: { flex: 1, color: "#9CA3AF", fontSize: 20, fontWeight: "600" },
   count: { color: "#6B7280", fontSize: 17, fontWeight: "600" },
-  pane: { flex: 1, paddingTop: 48 },
-  head: { flexDirection: "row", alignItems: "baseline", justifyContent: "space-between", paddingLeft: 28, paddingRight: 52, marginBottom: 12 },
-  title: { color: "#fff", fontSize: 28, fontWeight: "800" },
-  hint: { color: "#9CA3AF", fontSize: 16 },
-  empty: { flex: 1, alignItems: "center", justifyContent: "center", gap: 14, paddingBottom: 120 },
-  emptyTitle: { color: "#fff", fontSize: 24, fontWeight: "700" },
-  emptyText: { color: "#9CA3AF", fontSize: 18 },
+  pane: { flex: 1, paddingTop: tvSize(48, 26) },
+  head: { flexDirection: "row", alignItems: "baseline", justifyContent: "space-between", paddingLeft: tvSize(28, 20), paddingRight: tvSize(52, 20), marginBottom: 12 },
+  title: { color: "#fff", fontSize: tvText(28, 22), fontWeight: "800" },
+  hint: { color: "#9CA3AF", fontSize: tvText(16, 13) },
+  empty: { flex: 1, alignItems: "center", justifyContent: "center", gap: 14, paddingBottom: 120, paddingHorizontal: 24 },
+  emptyTitle: { color: "#fff", fontSize: tvText(24, 19), fontWeight: "700" },
+  emptyText: { textAlign: "center", color: "#9CA3AF", fontSize: tvText(18, 14) },
 });

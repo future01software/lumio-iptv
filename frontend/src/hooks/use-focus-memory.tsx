@@ -15,6 +15,10 @@ import { detectNativeTV, isNativeTVSync } from "@/src/utils/form-factor";
 
 const lastFocusedByScreen = new Map<string, string>();
 
+let railAt = 0;
+/** Opened from the navigation rail: the remote goes to the category column, not the last card. */
+export const openedFromRail = () => { railAt = Date.now(); };
+
 type Ctx = { restoreKey: string | null; remember: (key: string) => void };
 const FocusMemoryContext = createContext<Ctx | null>(null);
 
@@ -37,7 +41,7 @@ export function FocusMemoryScope({ screenKey, children }: { screenKey: string; c
 
   useFocusEffect(
     useCallback(() => {
-      if (!isTV) return;
+      if (!isTV || (screenKey !== "home" && Date.now() - railAt < 1500)) return;
       // Screen (re)gained focus: point focus back at the last card, then drop the flag
       // once focus has landed. Left on, Android re-applied hasTVPreferredFocus whenever
       // that card re-rendered and yanked focus back from the nav rail - after returning

@@ -34,6 +34,13 @@ SplashScreen.preventAutoHideAsync();
 
 
 const INTRO_SHOWN_KEY = "lumio.introShown";
+/** Its own component: following the route in RootLayout redrew every screen on each change. */
+function FirstScreen({ onMounted }: { onMounted: () => void }) {
+  const mounted = (useSegments() as string[]).length > 0;
+  useEffect(() => { if (mounted) onMounted(); }, [mounted, onMounted]);
+  return null;
+}
+
 export default function RootLayout() {
   const [loaded, error] = useIconFonts();
   const init = useIPTV((s) => s.init);
@@ -53,8 +60,8 @@ export default function RootLayout() {
   // The root index route is only a redirect (spinner). Keep the intro up until a real
   // screen (tabs, login, profiles...) is mounted, instead of revealing the spinner and
   // then Home popping in behind it.
-  const segments = useSegments();
-  const firstScreenMounted = (segments as string[]).length > 0;
+  const [firstScreenMounted, setFirstScreenMounted] = useState(false);
+  const noteFirstScreen = useCallback(() => setFirstScreenMounted(true), []);
   // The intro plays once per app launch: sessionStorage survives in-window
   // reloads (so a reload doesn't replay it) but is cleared when the app closes.
   const [introFinished, setIntroFinished] = useState(() => {
@@ -202,6 +209,7 @@ export default function RootLayout() {
             options={{ presentation: "fullScreenModal", animation: "fade" }}
           />
         </Stack>
+        {!firstScreenMounted && <FirstScreen onMounted={noteFirstScreen} />}
         {appReady && !locked && introFinished && <ReminderBanner />}
         {appReady && !locked && introFinished && <UpdatePrompt />}
         {appReady && locked && <AppLockScreen />}

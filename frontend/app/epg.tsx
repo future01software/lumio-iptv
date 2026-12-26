@@ -1,3 +1,4 @@
+import { focusWash } from "@/src/theme/focus";
 import React, { useMemo, useState } from "react";
 import { View, Text, StyleSheet, ScrollView, TouchableOpacity, ActivityIndicator } from "react-native";
 import { FlashList } from "@shopify/flash-list";
@@ -127,7 +128,7 @@ function EPGRow({ item, epgByChannel, router, pushRecent }: any) {
                 : {
                     onPress: () => toggleReminder(item, p),
                     testID: `epg-remind-${item.id}-${idx}`,
-                    style: ({ focused }: any) => [cardStyle, focused && { borderColor: "#fff", borderWidth: 2 }],
+                    style: ({ focused }: any) => [cardStyle, focused && focusWash],
                   })}
             >
               <View style={styles.timeRow}>

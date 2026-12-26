@@ -1,3 +1,4 @@
+import { upper } from "@/src/utils/upper";
 /** Upper-case Turkish label for a content kind, as shown under the player title. */
 export function kindLabel(kind?: string | null): string {
   switch (kind) {
@@ -8,6 +9,6 @@ export function kindLabel(kind?: string | null): string {
     case "live":
       return "CANLI";
     default:
-      return kind ? kind.toLocaleUpperCase("tr-TR") : "";
+      return kind ? upper(kind) : "";
   }
 }

@@ -8,6 +8,7 @@
 //
 // The desktop/web build keeps using the backend (CORS, HLS proxying).
 
+import { Platform } from "react-native";
 import type { EPGProgram, Movie, ParsedPlaylist, PlaylistConfig, Series, SeriesEpisode } from "@/src/types/iptv";
 
 const USER_AGENT = "IPTVSmarters/1.0";
@@ -20,7 +21,12 @@ async function fetchText(url: string, timeoutMs = 30000): Promise<string> {
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), timeoutMs);
   try {
-    const res = await fetch(url, { headers: { "User-Agent": USER_AGENT }, signal: ctrl.signal });
+    // Always ask the provider: "Listeyi Yenile" got Android's stored copy of the old list back.
+    // (In a browser the header would need the server's permission, and React Native would add
+    // the `cache` option to the address, so each gets its own.)
+    const res = await fetch(url, Platform.OS === "web"
+      ? { headers: { "User-Agent": USER_AGENT }, signal: ctrl.signal, cache: "no-cache" }
+      : { headers: { "User-Agent": USER_AGENT, "Cache-Control": "no-cache" }, signal: ctrl.signal });
     if (!res.ok) throw new ProviderError(`Sağlayıcı yanıt vermedi (HTTP ${res.status})`);
     return await res.text();
   } catch (e: any) {

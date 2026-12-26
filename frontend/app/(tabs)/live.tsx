@@ -7,6 +7,8 @@ import { useRouter } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
 
 import { useIPTV, currentEPG } from "@/src/store/iptv-store";
+import { arrangeGroups, useListPrefs } from "@/src/store/list-prefs-store";
+import { CategoryMenu, ChannelMenu } from "@/src/tv/list-menus";
 import { useProfiles } from "@/src/store/profile-store";
 import { useI18n } from "@/src/store/i18n-store";
 import { filterChannels } from "@/src/utils/content-filter";
@@ -19,7 +21,7 @@ import type { Channel } from "@/src/types/iptv";
 import LiveTVDesktop from "@/src/components/LiveTVDesktop";
 import { ChannelAvatar } from "@/src/components/ChannelAvatar";
 import { prettyGroup } from "@/src/components/PhoneCategoryBar";
-function CategoryChip({ g, activeGroup, setGroup, t, accentColor, ALL, FAVS }: any) {
+function CategoryChip({ g, activeGroup, setGroup, onHold, t, accentColor, ALL, FAVS }: any) {
   const [focused, setFocused] = useState(false);
   return (
     <Pressable
@@ -31,6 +33,7 @@ function CategoryChip({ g, activeGroup, setGroup, t, accentColor, ALL, FAVS }: a
         focused && { borderColor: accentColor, borderWidth: 2, transform: [{ scale: 1.05 }] }
       ]}
       onPress={() => setGroup(g)}
+      onLongPress={() => g !== ALL && g !== FAVS && onHold(g)}
       testID={`group-chip-${g}`}
       focusable={true}
     >
@@ -41,7 +44,7 @@ function CategoryChip({ g, activeGroup, setGroup, t, accentColor, ALL, FAVS }: a
   );
 }
 
-function ChannelRowItem({ item, index, epgByChannel, favorites, pushRecent, router, toggleFavorite, t, accentColor }: any) {
+function ChannelRowItem({ item, index, epgByChannel, favorites, pushRecent, router, toggleFavorite, onHold, group, t, accentColor }: any) {
   const { current, next } = currentEPG(epgByChannel[item.epg_channel_id || ""]);
   const isFav = !!favorites[item.id];
   const [focused, setFocused] = useState(false);
@@ -57,8 +60,9 @@ function ChannelRowItem({ item, index, epgByChannel, favorites, pushRecent, rout
       ]}
       onPress={() => {
         pushRecent(item.id);
-        router.push({ pathname: "/player", params: { url: item.url, title: item.name, kind: "live", itemId: item.id, logo: item.logo || "" } });
+        router.push({ pathname: "/player", params: { url: item.url, title: item.name, kind: "live", itemId: item.id, logo: item.logo || "", group } });
       }}
+      onLongPress={() => onHold(item)}
       testID={`channel-row-${item.id}`}
       focusable={true}
     >
@@ -106,6 +110,7 @@ const MemoizedChannelRowItem = React.memo(ChannelRowItem, (prev, next) => {
   return prev.item.id === next.item.id &&
          prev.favorites[prev.item.id] === next.favorites[next.item.id] &&
          prev.epgByChannel[epgKey] === next.epgByChannel[epgKey] &&
+         prev.group === next.group &&
          prev.accentColor === next.accentColor;
 });
 
@@ -114,7 +119,7 @@ const FAVS = "favs";
 
 // Desktop and TV share the desktop Live TV layout (groups rail, preview + info, channel
 // list with EPG grid); phones and tablets keep the compact list below.
-export default function LiveTV() {
+function LiveTV() {
   const { isTV } = useResponsive();
   if (Platform.OS === "web" || isTV) return <LiveTVDesktop />;
   return <LiveTVMobile />;
@@ -141,7 +146,12 @@ function LiveTVMobile() {
     () => sortLiveGroups(playlist?.groups.live || [], playlist?.channels || []),
     [playlist]
   );
-  const groups = useMemo(() => [ALL, FAVS, ...sortedLiveGroups], [sortedLiveGroups]);
+  const prefs = useListPrefs();
+  const [menuFor, setMenuFor] = useState<string | null>(null);
+  const [channelMenu, setChannelMenu] = useState<Channel | null>(null);
+  // `prefs` is what arrangeGroups and the filter read.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const groups = useMemo(() => [ALL, FAVS, ...arrangeGroups("live", sortedLiveGroups)], [sortedLiveGroups, prefs]);
 
   useEffect(() => {
     if (!playlist) return;
@@ -161,7 +171,8 @@ function LiveTVMobile() {
       list = list.filter((c) => c.name.toLowerCase().includes(q));
     }
     return list;
-  }, [playlist, activeGroup, favorites, deferredSearch, blocked]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [playlist, activeGroup, favorites, deferredSearch, blocked, prefs]);
 
   if (!playlist) {
     return (
@@ -203,7 +214,7 @@ function LiveTVMobile() {
           style={styles.chipsScroll}
           contentContainerStyle={styles.chipsRow}
           renderItem={({ item: g }) => (
-            <CategoryChip key={g} g={g} activeGroup={activeGroup} setGroup={setActiveGroup} t={t} accentColor={accentColor} ALL={ALL} FAVS={FAVS} />
+            <CategoryChip key={g} g={g} activeGroup={activeGroup} setGroup={setActiveGroup} onHold={setMenuFor} t={t} accentColor={accentColor} ALL={ALL} FAVS={FAVS} />
           )}
         />
       </SafeAreaView>
@@ -224,6 +235,8 @@ function LiveTVMobile() {
             pushRecent={pushRecent}
             router={router}
             toggleFavorite={toggleFavorite}
+            onHold={setChannelMenu}
+            group={activeGroup}
             t={t}
             accentColor={accentColor}
           />
@@ -234,6 +247,25 @@ function LiveTVMobile() {
           </View>
         }
       />
+      {menuFor && (
+        <CategoryMenu
+          kind="live"
+          name={menuFor}
+          names={sortedLiveGroups}
+          label={prettyGroup(menuFor)}
+          onHidden={() => setActiveGroup(ALL)}
+          onClose={() => setMenuFor(null)}
+        />
+      )}
+      {channelMenu && (
+        <ChannelMenu
+          channel={channelMenu}
+          label={cleanChannelName(channelMenu.name)}
+          favorite={!!favorites[channelMenu.id]}
+          onFavorite={() => toggleFavorite({ item_id: channelMenu.id, kind: "live", name: channelMenu.name, logo: channelMenu.logo, url: channelMenu.url })}
+          onClose={() => setChannelMenu(null)}
+        />
+      )}
     </View>
   );
 }
@@ -270,3 +302,9 @@ const styles = StyleSheet.create({
   chEpgMuted: { color: colors.textMuted, fontSize: 12, marginTop: 1 },
   chEpgNext: { color: colors.textMuted, fontSize: 11, marginTop: 1 },
 });
+
+// The router redraws every tab whenever the screen changes; without props this stops there.
+const LiveTVScreen = React.memo(LiveTV);
+export default function LiveTVTab() {
+  return <LiveTVScreen />;
+}

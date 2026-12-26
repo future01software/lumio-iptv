@@ -7,8 +7,9 @@ import { SafeAreaView } from "react-native-safe-area-context";
 
 import { FocusPressable } from "@/src/components/FocusPressable";
 import { IS_TIZEN } from "@/src/tv/is-tizen";
+import { tvText } from "@/src/tv/tv-size";
 import { tvFocus } from "@/src/tv/tv-focus";
-import { usePhoneInput } from "@/src/tv/phone-input";
+import { PHONE_INPUT, usePhoneInput } from "@/src/tv/phone-input";
 import { PhoneInputModal } from "@/src/tv/PhoneInputModal";
 import { arrangeItems, useListPrefs } from "@/src/store/list-prefs-store";
 import { tvContent, tvHeader } from "@/src/tv/page";
@@ -57,7 +58,7 @@ export default function Search() {
     if (!voiceRef.current) setListening(false);
   }
 
-  // Samsung TV: once a phone is connected, the search follows what is typed there.
+  // TVs: once a phone is connected, the search follows what is typed there.
   const phone = usePhoneInput({ title: "TV'de ara", live: true, fields: [{ name: "q", label: "Kanal, film ya da dizi", value: query }] }, (v) => setQuery(v.q ?? ""));
 
   const deferredQuery = useDeferredValue(query);
@@ -109,7 +110,7 @@ export default function Search() {
               </TouchableOpacity>
             )}
           </View>
-          {IS_TIZEN && (
+          {PHONE_INPUT && (
             <FocusPressable onPress={phone.start} style={styles.phoneBtn} testID="search-phone">
               <Ionicons name="phone-portrait-outline" size={20} color="#fff" />
               <Text style={{ color: "#fff", fontSize: 18, fontWeight: "600" }}>Telefondan yaz</Text>
@@ -186,17 +187,17 @@ const styles = StyleSheet.create({
   header: { backgroundColor: colors.surface, paddingHorizontal: spacing.lg, paddingBottom: spacing.sm, borderBottomWidth: 1, borderBottomColor: colors.divider },
   searchRow: { flexDirection: "row", alignItems: "center", gap: spacing.md, paddingTop: spacing.sm },
   searchBox: { flex: 1, flexDirection: "row", alignItems: "center", gap: spacing.sm, backgroundColor: colors.surfaceSecondary, borderRadius: radius.md, paddingHorizontal: spacing.md, paddingVertical: 10 },
-  input: { flex: 1, color: colors.onSurface, fontSize: IS_TIZEN ? 22 : font.lg, padding: 0 },
+  input: { flex: 1, color: colors.onSurface, fontSize: tvText(22, font.lg), padding: 0 },
   phoneBtn: { flexDirection: "row", alignItems: "center", gap: 8, height: 44, paddingHorizontal: 18, borderRadius: radius.md, backgroundColor: colors.surfaceSecondary },
   tabs: { flexDirection: "row", gap: spacing.sm, marginTop: spacing.md },
   tabBtn: { paddingHorizontal: spacing.md, paddingVertical: 6, borderRadius: radius.pill, backgroundColor: colors.surfaceSecondary, borderWidth: 1, borderColor: colors.border },
   tabActive: { backgroundColor: colors.brandPrimary, borderColor: colors.brandPrimary },
-  tabText: { color: colors.onSurfaceSecondary, fontSize: IS_TIZEN ? 17 : font.sm, fontWeight: "600" },
+  tabText: { color: colors.onSurfaceSecondary, fontSize: tvText(17, font.sm), fontWeight: "600" },
   tabTextActive: { color: "#fff" },
   resultRow: { flexDirection: "row", alignItems: "center", gap: spacing.md, padding: spacing.md, backgroundColor: colors.surfaceSecondary, borderRadius: radius.md, borderWidth: 1, borderColor: colors.border },
   resultImg: { width: 60, height: 60, borderRadius: radius.sm, backgroundColor: colors.surfaceTertiary, overflow: "hidden" },
   resultLogo: { width: "100%", height: "100%" },
   resultPoster: { borderRadius: radius.sm },
-  resultName: { color: colors.onSurface, fontSize: IS_TIZEN ? 21 : font.base, fontWeight: "600" },
-  resultKind: { color: colors.brandPrimary, fontSize: IS_TIZEN ? 15 : 11, fontWeight: "700", letterSpacing: 1, marginTop: 4 },
+  resultName: { color: colors.onSurface, fontSize: tvText(21, font.base), fontWeight: "600" },
+  resultKind: { color: colors.brandPrimary, fontSize: tvText(15, 11), fontWeight: "700", letterSpacing: 1, marginTop: 4 },
 });

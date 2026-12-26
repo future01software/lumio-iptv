@@ -1,8 +1,13 @@
 import { IS_TIZEN } from "@/src/tv/is-tizen";
+import { rightClick } from "@/src/components/SideItem";
+import { focusGrow } from "@/src/theme/focus";
+import { androidTvFont, IS_ANDROID_TV, ON_TV, tvText } from "@/src/tv/tv-size";
 import { HomeCardMenu } from "@/src/tv/HomeCardMenu";
+import { useOkHold } from "@/src/tv/android-keys";
 import { useHoldOk } from "@/src/tv/hold-ok";
 import { ratioBox, ratioFill } from "@/src/tv/aspect";
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { useLeftToRail } from "@/src/tv/to-rail";
 import { View, Text, StyleSheet, TouchableOpacity, ScrollView, Dimensions, Platform, Pressable, InteractionManager } from "react-native";
 import { FlashList } from "@shopify/flash-list";
 import { Image } from "expo-image";
@@ -19,7 +24,7 @@ import { useProfiles } from "@/src/store/profile-store";
 import { useResponsive } from "@/src/hooks/use-responsive";
 import { LOW_END } from "@/src/utils/perf";
 import { PosterArt, FocusRing, CARD_GUTTER } from "@/src/components/PosterArt";
-import { colors, spacing, radius, font, screenBackground } from "@/src/theme/tokens";
+import { colors, spacing, radius, font as baseFont, screenBackground } from "@/src/theme/tokens";
 import { cleanChannelName, cleanIPTVName } from "@/src/utils/clean-name";
 import { filterMovies, filterSeries, looksAdult } from "@/src/utils/content-filter";
 import { useListPrefs } from "@/src/store/list-prefs-store";
@@ -39,7 +44,10 @@ const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
  * views: Reanimated re-applies the props of every mounted animated view on each React
  * commit, which measured ~29 native prop updates per remote keypress on the home screen.
  */
-const CardPressable: typeof AnimatedPressable = LOW_END ? (Pressable as any) : AnimatedPressable;
+// Android TV: also plain, like the posters of Movies. The animated one's
+// spring ran on each step of the remote.
+const PLAIN_CARDS = LOW_END || IS_ANDROID_TV;
+const CardPressable: typeof AnimatedPressable = PLAIN_CARDS ? (Pressable as any) : AnimatedPressable;
 const MaybeAnimatedView: typeof Animated.View = LOW_END ? (View as any) : Animated.View;
 
 // TV: when the remote moves into a row, scroll the page so the whole row (title, cards
@@ -62,20 +70,20 @@ function useFocusScale(requestedScale = 1.05, focusKey?: string) {
     setFocused(true);
     revealRow?.();
     if (focusKey) onFocusRemember();
-    if (!LOW_END) scale.value = withSpring(focusScale, { damping: 14, stiffness: 200 });
+    if (!PLAIN_CARDS) scale.value = withSpring(focusScale, { damping: 14, stiffness: 200 });
   };
   const handleBlur = () => {
     setFocused(false);
-    if (!LOW_END) scale.value = withSpring(1, { damping: 14, stiffness: 200 });
+    if (!PLAIN_CARDS) scale.value = withSpring(1, { damping: 14, stiffness: 200 });
   };
   const handlePressIn = () => {
-    if (!LOW_END) scale.value = withSpring(focusScale * 0.95, { damping: 16, stiffness: 260 });
+    if (!PLAIN_CARDS) scale.value = withSpring(focusScale * 0.95, { damping: 16, stiffness: 260 });
   };
   const handlePressOut = () => {
-    if (!LOW_END) scale.value = withSpring(focused ? focusScale : 1, { damping: 14, stiffness: 200 });
+    if (!PLAIN_CARDS) scale.value = withSpring(focused ? focusScale : 1, { damping: 14, stiffness: 200 });
   };
-  // eslint-disable-next-line react-hooks/rules-of-hooks -- LOW_END never changes at runtime
-  const animatedStyle = LOW_END ? undefined : useAnimatedStyle(() => ({ transform: [{ scale: scale.value }] }));
+  // eslint-disable-next-line react-hooks/rules-of-hooks -- PLAIN_CARDS never changes at runtime
+  const animatedStyle: any = PLAIN_CARDS ? (focused && focusScale !== 1 ? { transform: [{ scale: focusScale }] } : undefined) : useAnimatedStyle(() => ({ transform: [{ scale: scale.value }] }));
   return {
     focused,
     animatedStyle,
@@ -87,10 +95,21 @@ function useFocusScale(requestedScale = 1.05, focusKey?: string) {
   };
 }
 
+/** The first `count` items with a poster, without going through a list of tens of thousands. */
+function firstWithLogo<T extends { logo?: string | null }>(list: T[], count: number): T[] {
+  const out: T[] = [];
+  for (const item of list) {
+    if (item.logo && out.push(item) >= count) break;
+  }
+  return out;
+}
+
 function HeroButton({ icon, label, onPress, testID, primary, accentColor }: any) {
   const { focused, animatedStyle, handleFocus, handleBlur, handlePressIn, handlePressOut } = useFocusScale(1.06);
+  const toRail = useLeftToRail(!!primary, focused);
   return (
     <CardPressable
+        {...toRail}
       onFocus={handleFocus}
       onBlur={handleBlur}
       onPressIn={handlePressIn}
@@ -101,12 +120,11 @@ function HeroButton({ icon, label, onPress, testID, primary, accentColor }: any)
       style={[
         primary ? styles.heroPrimary : styles.heroGhost,
         primary && { backgroundColor: accentColor },
-        // White ring: an accent ring is invisible on the accent-filled Play button.
-        focused && { borderColor: "#fff" },
+        focused && { boxShadow: focusGrow.boxShadow },
         animatedStyle,
       ]}
     >
-      <Ionicons name={icon} size={primary ? 20 : 18} color={primary ? "#000" : colors.onSurface} />
+      <Ionicons name={icon} size={primary ? 20 : 18} color={primary ? "#fff" : colors.onSurface} />
       <Text style={primary ? styles.heroPrimaryText : styles.heroGhostText}>{label}</Text>
     </CardPressable>
   );
@@ -114,7 +132,7 @@ function HeroButton({ icon, label, onPress, testID, primary, accentColor }: any)
 
 const { width, height: screenHeight } = Dimensions.get("window");
 
-export default function Home() {
+function Home() {
   const router = useRouter();
   const playlist = useIPTV((s) => s.playlist);
   const history = useIPTV((s) => s.history);
@@ -188,14 +206,14 @@ export default function Home() {
   // single static pick. Picked once per playlist load so it doesn't reshuffle on every render.
   const heroSlides = useMemo(() => {
     if (!playlist) return [];
-    const pool = safeMovies.filter((m) => m.logo).slice(0, 50);
+    const pool = firstWithLogo(safeMovies, 50);
     const shuffled = [...pool].sort(() => Math.random() - 0.5).slice(0, 5);
     if (shuffled.length > 0) return shuffled;
-    return safeSeries.filter((s) => s.logo).slice(0, 5);
+    return firstWithLogo(safeSeries, 5);
   }, [playlist, safeMovies, safeSeries]);
 
-  const trendingMovies = useMemo(() => safeMovies.filter((m) => m.logo).slice(0, 20), [safeMovies]);
-  const trendingSeries = useMemo(() => safeSeries.filter((s) => s.logo).slice(0, 20), [safeSeries]);
+  const trendingMovies = useMemo(() => firstWithLogo(safeMovies, 20), [safeMovies]);
+  const trendingSeries = useMemo(() => firstWithLogo(safeSeries, 20), [safeSeries]);
   const recentChannelObjs = useMemo(() => {
     if (!playlist) return [];
     const map = new Map(playlist.channels.map((c) => [c.id, c]));
@@ -253,11 +271,11 @@ export default function Home() {
 
   // Kept the same between renders, so that a change in one row doesn't redraw the others.
   const POSTER_W = isTVStyle ? width * 0.14 : Math.min(width * 0.32, 160);
-  const renderContinue = useCallback(({ item }: any) => <ContinueWatchingCard item={item} router={router} accentColor={accentColor} POSTER_W={POSTER_W} />, [router, accentColor, POSTER_W]);
-  const renderChannel = useCallback(({ item }: any) => <ChannelMini channel={item} epg={epgByChannel[item.epg_channel_id || ""]} router={router} />, [router, epgByChannel]);
-  const renderMovie = useCallback(({ item }: any) => <HomePosterCard item={item} router={router} POSTER_W={POSTER_W} />, [router, POSTER_W]);
-  const renderSeries = useCallback(({ item }: any) => <HomePosterCard item={item} router={router} POSTER_W={POSTER_W} isSeries={true} />, [router, POSTER_W]);
-  const renderFavorite = useCallback(({ item }: any) => <HomePosterCard item={item} router={router} POSTER_W={POSTER_W} isFavorite={true} />, [router, POSTER_W]);
+  const renderContinue = useCallback(({ item, index }: any) => <ContinueWatchingCard first={index === 0} item={item} router={router} accentColor={accentColor} POSTER_W={POSTER_W} />, [router, accentColor, POSTER_W]);
+  const renderChannel = useCallback(({ item, index }: any) => <ChannelMini first={index === 0} channel={item} epg={epgByChannel[item.epg_channel_id || ""]} router={router} />, [router, epgByChannel]);
+  const renderMovie = useCallback(({ item, index }: any) => <HomePosterCard first={index === 0} item={item} router={router} POSTER_W={POSTER_W} />, [router, POSTER_W]);
+  const renderSeries = useCallback(({ item, index }: any) => <HomePosterCard first={index === 0} item={item} router={router} POSTER_W={POSTER_W} isSeries={true} />, [router, POSTER_W]);
+  const renderFavorite = useCallback(({ item, index }: any) => <HomePosterCard first={index === 0} item={item} router={router} POSTER_W={POSTER_W} isFavorite={true} />, [router, POSTER_W]);
 
   if (!playlist) {
     return (
@@ -622,7 +640,7 @@ function Section({ title, hint, children, onMore, testID, delay = 0, replayToken
     <MaybeAnimatedView ref={sectionRef as any} {...(IS_TIZEN ? ({ dataSet: { tvsection: "row" } } as any) : null)} style={[styles.section, !LOW_END && animatedStyle]} testID={testID}>
       <View style={styles.sectionHeader}>
         <Text style={styles.sectionTitle}>{title}</Text>
-        {hint && IS_TIZEN && <Text style={{ color: "#9CA3AF", fontSize: 16 }}>Kaldırmak için OK&apos;a basılı tut</Text>}
+        {hint && ON_TV && <Text style={{ color: "#9CA3AF", fontSize: tvText(16, 16) }}>Kaldırmak için OK&apos;a basılı tut</Text>}
         {onMore && (
           <TouchableOpacity onPress={onMore}>
             <Text style={[styles.sectionMore, { color: accentColor }]}>{t("home.see_all")}</Text>
@@ -647,30 +665,34 @@ function formatRemaining(position: number, duration: number): string | null {
 
 // Cards are memoized: Home re-renders (store updates, lazy row mounting) must not
 // re-render every visible poster on a low-end TV box.
-const ContinueWatchingCard = React.memo(function ContinueWatchingCard({ item, router, accentColor, POSTER_W }: { item: ContinueEntry } & Record<string, any>) {
+const ContinueWatchingCard = React.memo(function ContinueWatchingCard({ first, item, router, accentColor, POSTER_W }: { item: ContinueEntry } & Record<string, any>) {
   const { focused, animatedStyle, handleFocus, handleBlur, handlePressIn, handlePressOut, hasTVPreferredFocus } =
     useFocusScale(1.04, `continue:${item.item_id}`);
+  const toRail = useLeftToRail(!!first, focused);
   const remainingLabel = formatRemaining(item.position || 0, item.duration || 0);
   const hasProgress = item.duration > 0 && item.position > 0;
   const removeHistory = useIPTV((s) => s.removeHistory);
   const [menu, setMenu] = useState(false);
   const holdRef = useHoldOk(() => setMenu(true));
+  const okHold = useOkHold(() => setMenu(true));
   const [hovered, setHovered] = useState(false);
   return (
     <View
       ref={holdRef}
       style={[styles.posterCard, { width: POSTER_W, paddingHorizontal: CARD_GUTTER }]}
       {...hoverProps(setHovered)}
+      {...rightClick(() => setMenu(true))}
     >
       <CardPressable
-        onLongPress={IS_TIZEN ? undefined : () => removeHistory(item.item_id)}
+        {...toRail}
+        onLongPress={IS_TIZEN ? undefined : () => setMenu(true)}
         hasTVPreferredFocus={hasTVPreferredFocus}
-        onFocus={handleFocus}
-        onBlur={handleBlur}
+        onFocus={() => { okHold.focus(); handleFocus(); }}
+        onBlur={() => { okHold.blur(); handleBlur(); }}
         onPressIn={handlePressIn}
         onPressOut={handlePressOut}
         onPress={() =>
-          router.push({
+          !okHold.used() && router.push({
             pathname: "/player",
             params: {
               url: item.url || "",
@@ -712,7 +734,7 @@ const ContinueWatchingCard = React.memo(function ContinueWatchingCard({ item, ro
         <FocusRing visible={focused && !IS_TIZEN} />
       </CardPressable>
       {menu && <HomeCardMenu kind="history" id={item.item_id} name={cleanIPTVName(item.name)} series={!!item.series_id} onClose={() => setMenu(false)} />}
-      {(hovered || focused) && !IS_TIZEN && (
+      {hovered && !IS_TIZEN && (
         <RemoveButton onPress={() => removeHistory(item.item_id)} testID={`continue-remove-${item.item_id}`} />
       )}
       <Text style={[styles.posterTitle, styles.cardTitle, focused && styles.cardTitleFocused]} numberOfLines={1}>{cleanIPTVName(item.name)}</Text>
@@ -743,13 +765,15 @@ function RemoveButton({ onPress, testID }: { onPress: () => void; testID: string
   );
 }
 
-const HomePosterCard = React.memo(function HomePosterCard({ item, router, POSTER_W, isSeries, isFavorite }: any) {
+const HomePosterCard = React.memo(function HomePosterCard({ first, item, router, POSTER_W, isSeries, isFavorite }: any) {
   const row = isFavorite ? "fav" : isSeries ? "series" : "movies";
   const { focused, animatedStyle, handleFocus, handleBlur, handlePressIn, handlePressOut, hasTVPreferredFocus } =
     useFocusScale(1.05, `${row}:${item.item_id || item.id}`);
+  const toRail = useLeftToRail(!!first, focused);
   return (
     <View style={{ width: POSTER_W, paddingHorizontal: CARD_GUTTER }}>
       <CardPressable
+        {...toRail}
         hasTVPreferredFocus={hasTVPreferredFocus}
         onFocus={handleFocus}
         onBlur={handleBlur}
@@ -782,32 +806,36 @@ const HomePosterCard = React.memo(function HomePosterCard({ item, router, POSTER
 });
 
 
-const ChannelMini = React.memo(function ChannelMini({ channel, epg, router }: { channel: Channel; epg?: any[]; router: any }) {
+const ChannelMini = React.memo(function ChannelMini({ first, channel, epg, router }: { first?: boolean; channel: Channel; epg?: any[]; router: any }) {
   const { accentColor } = useTheme();
   const pushRecent = useIPTV((s) => s.pushRecent);
   const removeRecent = useIPTV((s) => s.removeRecent);
   const [menu, setMenu] = useState(false);
   const holdRef = useHoldOk(() => setMenu(true));
+  const okHold = useOkHold(() => setMenu(true));
   const [hovered, setHovered] = useState(false);
   const { current } = currentEPG(epg);
   const { focused, animatedStyle, handleFocus, handleBlur, handlePressIn, handlePressOut, hasTVPreferredFocus } =
     useFocusScale(1.06, `recent:${channel.id}`);
+  const toRail = useLeftToRail(!!first, focused);
   return (
-    <View ref={holdRef} {...hoverProps(setHovered)}>
+    <View ref={holdRef} {...hoverProps(setHovered)} {...rightClick(() => setMenu(true))}>
     <CardPressable
-      onLongPress={IS_TIZEN ? undefined : () => removeRecent(channel.id)}
+        {...toRail}
+      onLongPress={IS_TIZEN ? undefined : () => setMenu(true)}
       hasTVPreferredFocus={hasTVPreferredFocus}
-      onFocus={handleFocus}
-      onBlur={handleBlur}
+      onFocus={() => { okHold.focus(); handleFocus(); }}
+      onBlur={() => { okHold.blur(); handleBlur(); }}
       onPressIn={handlePressIn}
       onPressOut={handlePressOut}
       style={[
         styles.channelCard,
         { borderRadius: radius.md, borderWidth: 4, borderColor: "transparent", padding: 2 },
-        focused && { borderColor: "#fff", backgroundColor: "rgba(255,255,255,0.1)" },
+        focused && { backgroundColor: "rgba(255,255,255,0.2)" },
         animatedStyle,
       ]}
       onPress={() => {
+        if (okHold.used()) return;
         pushRecent(channel.id);
         router.push({ pathname: "/player", params: { url: channel.url, title: channel.name, kind: "live", itemId: channel.id, logo: channel.logo || "" } });
       }}
@@ -827,10 +855,12 @@ const ChannelMini = React.memo(function ChannelMini({ channel, epg, router }: { 
       <Text style={styles.channelEpg} numberOfLines={1}>{current?.title || "Yayın akışı yok"}</Text>
     </CardPressable>
     {menu && <HomeCardMenu kind="recent" id={channel.id} name={cleanChannelName(channel.name)} onClose={() => setMenu(false)} />}
-    {(hovered || focused) && !IS_TIZEN && <RemoveButton onPress={() => removeRecent(channel.id)} testID={`recent-remove-${channel.id}`} />}
+    {hovered && !IS_TIZEN && <RemoveButton onPress={() => removeRecent(channel.id)} testID={`recent-remove-${channel.id}`} />}
     </View>
   );
 });
+
+const font = androidTvFont(baseFont);
 
 const styles = StyleSheet.create({
   removeBtn: { position: "absolute", top: 6, right: 10, width: 24, height: 24, borderRadius: 12, alignItems: "center", justifyContent: "center", backgroundColor: "rgba(0,0,0,0.75)", borderWidth: 1, borderColor: "rgba(255,255,255,0.35)", zIndex: 20 },
@@ -867,7 +897,7 @@ const styles = StyleSheet.create({
     backgroundColor: "#fff", paddingHorizontal: spacing.xl, paddingVertical: 8, borderRadius: radius.pill,
     borderWidth: 2, borderColor: "transparent",
   },
-  heroPrimaryText: { color: "#000", fontWeight: "700", fontSize: font.lg },
+  heroPrimaryText: { color: "#fff", fontWeight: "700", fontSize: font.lg },
   heroGhost: {
     flexDirection: "row", gap: 8, alignItems: "center",
     backgroundColor: "rgba(255,255,255,0.15)", paddingHorizontal: spacing.lg, paddingVertical: 8, borderRadius: radius.pill,
@@ -927,3 +957,9 @@ const styles = StyleSheet.create({
   channelName: { color: colors.onSurface, fontSize: font.sm, fontWeight: "600" },
   channelEpg: { color: colors.textMuted, fontSize: 11 },
 });
+
+// The router redraws every tab whenever the screen changes; without props this stops there.
+const HomeScreen = React.memo(Home);
+export default function HomeTab() {
+  return <HomeScreen />;
+}

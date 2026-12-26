@@ -1,4 +1,10 @@
 import { enterPage } from "@/src/tv/spatial-nav";
+import { IS_ANDROID_TV, ON_TV, tvText } from "@/src/tv/tv-size";
+import { setRailEntry } from "@/src/tv/to-rail";
+import { endReturn, returnToOpen } from "@/src/tv/enter-content";
+import { warmLiveGroups } from "@/src/utils/sort-groups";
+import { useIPTV } from "@/src/store/iptv-store";
+import { openedFromRail } from "@/src/hooks/use-focus-memory";
 import { IS_TIZEN } from "@/src/tv/is-tizen";
 import { tvToast } from "@/src/tv/setup";
 import { Tabs, useFocusEffect, usePathname, useRouter } from "expo-router";
@@ -9,7 +15,7 @@ import { useI18n } from "@/src/store/i18n-store";
 import { useTheme } from "@/src/store/theme-store";
 import { useProfiles } from "@/src/store/profile-store";
 import { colors, spacing, font, screenBackground } from "@/src/theme/tokens";
-import { forwardRef, useCallback, useEffect, useRef, useState, type ComponentProps } from "react";
+import { forwardRef, memo, useCallback, useEffect, useMemo, useRef, useState, type ComponentProps } from "react";
 import { useResponsive } from "@/src/hooks/use-responsive";
 import { ProfileAvatar } from "@/src/components/profile/ProfileAvatar";
 import { ProfileSwitcher } from "@/src/components/profile/ProfileSwitcher";
@@ -25,7 +31,7 @@ const TV_SAFE_LEFT = 24;
 type RailFocus = { onFocus?: () => void; onBlur?: () => void };
 type RailNav = { nextFocusDown?: number | null; nextFocusUp?: number | null; hasTVPreferredFocus?: boolean };
 
-const RailButton = forwardRef<View, {
+const RailButton = memo(forwardRef<View, {
   icon: ComponentProps<typeof Ionicons>["name"]; label: string; active?: boolean; expanded: boolean;
   onPress: () => void; testID?: string;
 } & RailFocus & RailNav>(function RailButton(
@@ -50,21 +56,20 @@ const RailButton = forwardRef<View, {
       ]}
     >
       {({ focused }: any) => {
-        const solid = active && (!isTVRail || focused);
         return (
           <>
             <View style={styles.railIconSlot}>
-              <Ionicons name={icon} size={22} color={solid && !IS_TIZEN ? "#000" : active ? "#fff" : "#9CA3AF"} />
+              <Ionicons name={icon} size={22} color={active || focused ? "#fff" : "#9CA3AF"} />
             </View>
             {expanded && (
-              <Text style={[styles.railLabel, active && { fontWeight: "700" }, solid && !IS_TIZEN && { color: "#000" }, active && IS_TIZEN && { color: "#fff" }]} numberOfLines={1}>{label}</Text>
+              <Text style={[styles.railLabel, (active || focused) && { color: "#fff" }, active && { fontWeight: "700" }]} numberOfLines={1}>{label}</Text>
             )}
           </>
         );
       }}
     </FocusPressable>
   );
-});
+}));
 
 /** Nuvio-style navigation rail: collapsed to icon-only (68px, matches Nuvio's real
  * DesktopSidebarCollapsedWidth), expands to 208px with labels on hover (Nuvio: 192px
@@ -110,13 +115,27 @@ function Sidebar({ onExpandedChange, shift }: { onExpandedChange?: (v: boolean) 
     { name: "series", path: "/series", icon: "albums", label: t("tab.series") },
   ] as const;
 
-  // Samsung TV: light the chosen tab up on the very next frame, then build its screen.
+  // TVs: light the chosen tab up on the very next frame, then build its screen.
   const [opening, setOpening] = useState<string | null>(null);
-  useEffect(() => setOpening(null), [pathname]);
+  const fromRail = useRef<string | null>(null);
+  useEffect(() => {
+    setOpening(null);
+    const scope = fromRail.current;
+    fromRail.current = null;
+    // Android TV: on to the open category of the new screen. Home has no category column.
+    if (scope && scope !== "index") setTimeout(() => returnToOpen(scope, 3000), 120);
+  }, [pathname]);
   const openTab = (name: string, path: string) => {
-    if (!IS_TIZEN) return router.replace(path as any);
-    enterPage(path);
-    if (path === pathname) return;
+    if (!ON_TV) return name === "settings" ? router.push(path as any) : router.replace(path as any);
+    if (IS_TIZEN) enterPage(path);
+    if (path === pathname) {
+      if (IS_ANDROID_TV) returnToOpen(name);
+      return;
+    }
+    if (IS_ANDROID_TV) {
+      fromRail.current = name;
+      openedFromRail();
+    }
     setOpening(name);
     setTimeout(() => router.replace(path as any), 50);
   };
@@ -143,13 +162,19 @@ function Sidebar({ onExpandedChange, shift }: { onExpandedChange?: (v: boolean) 
     const t = setTimeout(() => setPreferred(null), 50);
     return () => clearTimeout(t);
   }, [preferred]);
+  // One set of handlers per button for good, so that the memoized buttons aren't all redrawn.
+  const latest = useRef({ activeKey, openTab });
+  latest.current = { activeKey, openTab };
+  const handlers = useRef<Record<string, RailFocus & { onPress: () => void }>>({});
+  const rail = (key: string, onPress: () => void) => (handlers.current[key] ??= { ...railFocus(key), onPress });
   const railFocus = (key: string): RailFocus => ({
     onFocus: () => {
       const entering = !inRail.current;
+      endReturn();
       inRail.current = true;
       focusCount.current += 1;
       setHovered(true);
-      if (isTV && entering && key !== activeKey) setPreferred(activeKey);
+      if (isTV && entering && key !== latest.current.activeKey) setPreferred(latest.current.activeKey);
     },
     onBlur: () => {
       focusCount.current = Math.max(0, focusCount.current - 1);
@@ -166,11 +191,13 @@ function Sidebar({ onExpandedChange, shift }: { onExpandedChange?: (v: boolean) 
   // D-pad down from "Diziler" jumped into the page. Wire the two together explicitly.
   const lastNavRef = useRef<View>(null);
   const settingsRef = useRef<View>(null);
-  const [tags, setTags] = useState<{ last?: number | null; settings?: number | null }>({});
+  const profileRef = useRef<View>(null);
+  const [tags, setTags] = useState<{ last?: number | null; settings?: number | null; profile?: number | null }>({});
   useEffect(() => {
     // nextFocus* only exists on Android TV; react-native-web throws on findNodeHandle.
     if (Platform.OS === "web") return;
-    setTags({ last: findNodeHandle(lastNavRef.current), settings: findNodeHandle(settingsRef.current) });
+    setRailEntry(() => setPreferred(latest.current.activeKey));
+    setTags({ last: findNodeHandle(lastNavRef.current), settings: findNodeHandle(settingsRef.current), profile: findNodeHandle(profileRef.current) });
   }, []);
 
   // Collapse after navigating (Nuvio does the same): otherwise the expanded rail
@@ -200,6 +227,8 @@ function Sidebar({ onExpandedChange, shift }: { onExpandedChange?: (v: boolean) 
       onMouseLeave={() => setHovered(false)}
     >
       <FocusPressable
+        ref={profileRef}
+        {...(tags.profile ? ({ nextFocusUp: tags.profile } as any) : null)}
         onPress={() => setSwitcherOpen(true)}
         {...railFocus("profile")}
         style={({ focused }: any) => [styles.railButtonRow, focused && { backgroundColor: "rgba(255,255,255,0.12)" }]}
@@ -217,9 +246,8 @@ function Sidebar({ onExpandedChange, shift }: { onExpandedChange?: (v: boolean) 
           label="Ara"
           active={pathname === "/search"}
           expanded={hovered}
-          onPress={() => router.push("/search")}
           testID="rail-search"
-          {...railFocus("search")}
+          {...rail("search", () => router.push("/search"))}
           hasTVPreferredFocus={preferred === "search"}
         />
         {navItems.map((item) => {
@@ -234,9 +262,8 @@ function Sidebar({ onExpandedChange, shift }: { onExpandedChange?: (v: boolean) 
               label={item.label}
               active={isActive}
               expanded={hovered}
-              onPress={() => openTab(item.name, item.path)}
               testID={`rail-${item.name}`}
-              {...railFocus(item.name)}
+              {...rail(item.name, () => latest.current.openTab(item.name, item.path))}
             />
           );
         })}
@@ -245,14 +272,15 @@ function Sidebar({ onExpandedChange, shift }: { onExpandedChange?: (v: boolean) 
       <RailButton
         ref={settingsRef}
         nextFocusUp={tags.last}
+        // The ends of the menu hold the remote; Android jumped to the categories from here.
+        nextFocusDown={tags.settings}
         hasTVPreferredFocus={preferred === "settings"}
         icon="settings-outline"
         label={t("tab.settings")}
         active={opening ? opening === "settings" : pathname === "/more" || pathname === "/(tabs)/more"}
         expanded={hovered}
-        onPress={() => (IS_TIZEN ? openTab("settings", "/more") : router.push("/more"))}
         testID="rail-settings"
-        {...railFocus("settings")}
+        {...rail("settings", () => latest.current.openTab("settings", "/more"))}
       />
       <ProfileSwitcher visible={switcherOpen} anchorLeft={RAIL_COLLAPSED + 8 + (isTV ? TV_SAFE_LEFT : 0)} onClose={() => setSwitcherOpen(false)} />
     </View>
@@ -293,8 +321,22 @@ function useTabsBack() {
   );
 }
 
-export default function TabsLayout() {
+/** Their own component: following the route in TabsLayout redrew every tab on each change. */
+function TabsBack() {
   useTabsBack();
+  const channels = useIPTV((s) => s.playlist?.channels);
+  useEffect(() => {
+    if (!IS_ANDROID_TV || !channels?.length) return;
+    let stop = () => {};
+    const t = setTimeout(() => { stop = warmLiveGroups(channels); }, 2000);
+    return () => { clearTimeout(t); stop(); };
+  }, [channels]);
+  return null;
+}
+
+const noTabBar = () => null;
+
+export default function TabsLayout() {
   const { t } = useI18n();
   const { accentColor } = useTheme();
   const { isTVStyle, isTV } = useResponsive();
@@ -302,11 +344,36 @@ export default function TabsLayout() {
   // Desktop and TV share the Nuvio rail; phones/tablets keep the bottom tab bar.
   const showRail = isWeb || isTV;
   const [railHovered, setRailHovered] = useState(false);
+  const screenOptions = useMemo<ComponentProps<typeof Tabs>["screenOptions"]>(() => ({
+            headerShown: false,
+            sceneStyle: { backgroundColor: screenBackground },
+            tabBarActiveTintColor: accentColor,
+            tabBarInactiveTintColor: "#9CA3AF",
+            tabBarStyle: (isTVStyle || showRail) ? { display: "none" } : {
+              position: "absolute",
+              borderTopWidth: 0,
+              backgroundColor: Platform.OS === "android" ? "rgba(10,10,10,0.95)" : "transparent",
+              elevation: 0,
+              height: 88,
+              paddingTop: 8,
+              width: "100%",
+              maxWidth: 600,
+              alignSelf: "center",
+            },
+            tabBarBackground: () =>
+              (isTVStyle || showRail) ? null : Platform.OS === "ios" ? (
+                <BlurView intensity={80} tint="dark" style={StyleSheet.absoluteFill} />
+              ) : (
+                <View style={[StyleSheet.absoluteFill, { backgroundColor: "rgba(10,10,10,0.95)" }]} />
+              ),
+            tabBarLabelStyle: { fontSize: 11, fontWeight: "600", marginTop: 2 },
+  }), [accentColor, isTVStyle, showRail]);
   const railShift = useSharedValue(0);
   const shiftStyle = useAnimatedStyle(() => ({ transform: [{ translateX: railShift.value }] }));
 
   return (
     <View style={{ flex: 1, backgroundColor: screenBackground, flexDirection: showRail ? "row" : "column", overflow: "hidden" }}>
+      <TabsBack />
       {/* Only a fixed collapsed-width slot takes part in layout. When the rail
           expands, the content is pushed right with a GPU transform instead of a
           width change: nothing gets covered, and the screens (with their big
@@ -334,30 +401,8 @@ export default function TabsLayout() {
         ]}
       >
         <Tabs
-          screenOptions={{
-            headerShown: false,
-            sceneStyle: { backgroundColor: screenBackground },
-            tabBarActiveTintColor: accentColor,
-            tabBarInactiveTintColor: "#9CA3AF",
-            tabBarStyle: (isTVStyle || showRail) ? { display: "none" } : {
-              position: "absolute",
-              borderTopWidth: 0,
-              backgroundColor: Platform.OS === "android" ? "rgba(10,10,10,0.95)" : "transparent",
-              elevation: 0,
-              height: 88,
-              paddingTop: 8,
-              width: "100%",
-              maxWidth: 600,
-              alignSelf: "center",
-            },
-            tabBarBackground: () =>
-              (isTVStyle || showRail) ? null : Platform.OS === "ios" ? (
-                <BlurView intensity={80} tint="dark" style={StyleSheet.absoluteFill} />
-              ) : (
-                <View style={[StyleSheet.absoluteFill, { backgroundColor: "rgba(10,10,10,0.95)" }]} />
-              ),
-            tabBarLabelStyle: { fontSize: 11, fontWeight: "600", marginTop: 2 },
-          }}
+          tabBar={isTV ? noTabBar : undefined}
+          screenOptions={screenOptions}
         >
         <Tabs.Screen name="index" options={{ title: t("tab.home"), tabBarIcon: ({ color, size }) => <Ionicons name="home" size={size} color={color} /> }} />
         <Tabs.Screen name="live" options={{ title: t("tab.live"), tabBarIcon: ({ color, size }) => <Ionicons name="tv" size={size} color={color} /> }} />
@@ -404,8 +449,8 @@ const styles = StyleSheet.create({
   },
   // On the Samsung TV the same lettering as the panel beside it (.tvl-cat, tvNavLabel).
   railLabel: {
-    color: IS_TIZEN ? '#9CA3AF' : '#fff',
-    fontSize: IS_TIZEN ? 20 : font.base,
+    color: '#9CA3AF',
+    fontSize: tvText(20, font.base),
     fontWeight: '600',
     marginLeft: 2,
   },

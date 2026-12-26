@@ -1,3 +1,4 @@
+import { focusGrow } from "@/src/theme/focus";
 import { focusLate } from "@/src/tv/spatial-nav";
 import { IS_TIZEN } from "@/src/tv/is-tizen";
 import React, { useEffect, useMemo, useRef, useState } from "react";
@@ -234,7 +235,7 @@ export default function SeriesDetail() {
 
           {!!trailerKey && (
             <Pressable
-              style={[styles.trailerBtn, trailerFocused && { borderColor: "#fff", backgroundColor: "rgba(255,255,255,0.18)" }]}
+              style={[styles.trailerBtn, trailerFocused && focusGrow]}
               onFocus={() => setTrailerFocused(true)}
               onBlur={() => setTrailerFocused(false)}
               onPress={() => setShowTrailer(true)}
@@ -298,7 +299,7 @@ export default function SeriesDetail() {
                 showsHorizontalScrollIndicator={false}
                 contentContainerStyle={{ gap: spacing.md, paddingVertical: spacing.md }}
                 renderItem={({ item }) => (
-                  <SimilarSeriesCard item={item} router={router} POSTER_W={isTVStyle ? 150 : width * 0.3} />
+                  <SimilarCard item={item} router={router} POSTER_W={isTVStyle ? 150 : width * 0.3} />
                 )}
               />
             </View>
@@ -315,6 +316,7 @@ export default function SeriesDetail() {
   );
 }
 
+const SimilarCard = React.memo(SimilarSeriesCard);
 function SimilarSeriesCard({ item, router, POSTER_W }: any) {
   const { accentColor } = useTheme();
   const [focused, setFocused] = React.useState(false);

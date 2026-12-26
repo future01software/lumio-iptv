@@ -1,3 +1,4 @@
+import { focusGrow } from "@/src/theme/focus";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { View, Text, StyleSheet, Pressable, FlatList, ScrollView, Platform } from "react-native";
 import { BlurView } from "expo-blur";
@@ -63,7 +64,7 @@ export function PlayerEpisodesPanel({ open, onClose, episodes, currentId, progre
                 style={({ focused, hovered }: any) => [
                   styles.seasonChip,
                   s === season && { backgroundColor: accentColor },
-                  (focused || hovered) && s !== season && { borderColor: "#fff" },
+                  (focused || hovered) && focusGrow,
                 ]}
               >
                 <Text style={[styles.seasonText, s === season && { color: "#fff" }]}>Sezon {s}</Text>

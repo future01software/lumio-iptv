@@ -1,6 +1,12 @@
+import { PHONE_INPUT } from "@/src/tv/phone-input";
+import { upper } from "@/src/utils/upper";
+import { useEntered } from "@/src/tv/enter-content";
 import { IS_TIZEN } from "@/src/tv/is-tizen";
 import { enterContent, focusControl } from "@/src/tv/spatial-nav";
-import { TV_SIDE_W } from "@/src/tv/TvLists";
+import { TV_SIDE_W, tvSide } from "@/src/tv/side";
+import { BackButton } from "@/src/components/BackButton";
+import { SideItem } from "@/src/components/SideItem";
+import { ON_TV, tvSize, tvText } from "@/src/tv/tv-size";
 import { focusFirst, useBackCloses } from "@/src/tv/back-first";
 import React from "react";
 import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Switch, TextInput, Pressable, Platform } from "react-native";
@@ -19,7 +25,6 @@ import { PERF_MODE, savePerfMode, type PerfMode } from "@/src/utils/perf";
 import { useResponsive } from "@/src/hooks/use-responsive";
 import { useProfiles } from "@/src/store/profile-store";
 import { useDownloads } from "@/src/store/downloads-store";
-import { ProfileAvatar } from "@/src/components/profile/ProfileAvatar";
 import { tvData } from "@/src/tv/page";
 import { useListPrefs, type ListKind } from "@/src/store/list-prefs-store";
 import { VOD_SORTS } from "@/src/utils/sort-vod";
@@ -36,7 +41,7 @@ type Category = "account" | "library" | "appearance" | "player" | "live" | "pare
 // Order matches Nuvio's real SettingsCategory enum: Account, General, About, Advanced.
 // Desktop (Electron) and plain web: hide native-only settings (see below).
 const IS_WEB = Platform.OS === "web";
-const TV = IS_TIZEN; // read from the sofa: larger text
+const TV = ON_TV; // read from the sofa: larger text
 
 const CATEGORIES: { id: Category; label: string; icon: keyof typeof Ionicons.glyphMap }[] = [
   { id: "account", label: "Hesap", icon: "person-circle-outline" },
@@ -110,16 +115,32 @@ const PERF_MODES: { value: PerfMode; label: string; hint: string }[] = [
   { value: "full", label: "Tam", hint: "Bütün efektler açık." },
 ];
 
-// Samsung TV: the library links come first; that's what this screen is opened for most.
-const TV_CATEGORIES = [...CATEGORIES].sort((a, b) => Number(b.id === "library") - Number(a.id === "library"));
+// The library links come first; that's what this screen is opened for most.
+const ORDERED_CATEGORIES = [...CATEGORIES].sort((a, b) => Number(b.id === "library") - Number(a.id === "library"));
+
+/** Android TV: the first row of the open category is the one OK moves to. */
+let firstRow: object | null = null;
+function useFirstRow() {
+  const me = React.useRef({}).current;
+  const [first, setFirst] = React.useState(false);
+  React.useEffect(() => {
+    if (!firstRow) {
+      firstRow = me;
+      setFirst(true);
+    }
+    return () => { if (firstRow === me) firstRow = null; };
+  }, [me]);
+  return useEntered("settings", first);
+}
 
 /** Accent color as a row of swatches (it used to be an 11-row list). */
 function AccentSwatches({ accentColor, setAccentColor }: { accentColor: string; setAccentColor: (c: string) => void }) {
+  const entered = useFirstRow();
   const current = ACCENTS.find((c) => c.id.toLowerCase() === accentColor.toLowerCase());
   return (
     <View style={{ padding: spacing.lg, gap: spacing.md }}>
       <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 12 }} {...tvData({ tvdim: "1" })}>
-        {ACCENTS.map((c) => {
+        {ACCENTS.map((c, i) => {
           const on = c.id.toLowerCase() === accentColor.toLowerCase();
           return (
             <Pressable
@@ -128,9 +149,10 @@ function AccentSwatches({ accentColor, setAccentColor }: { accentColor: string; 
               {...tvData({ tvpick: "1" })}
               accessibilityLabel={c.label}
               focusable={true}
+              hasTVPreferredFocus={entered && i === 0}
               style={({ focused, hovered }: any) => [
-                { width: 40, height: 40, borderRadius: 20, backgroundColor: c.id, alignItems: "center", justifyContent: "center", borderWidth: 3, borderColor: "transparent" },
-                !IS_TIZEN && (on || focused || hovered) && { borderColor: "#fff" },
+                { width: 40, height: 40, borderRadius: 20, backgroundColor: c.id, alignItems: "center", justifyContent: "center", borderWidth: 0 },
+                !IS_TIZEN && (focused || hovered) && { transform: [{ scale: 1.25 }] },
               ]}
               testID={`accent-${c.id.slice(1)}`}
             >
@@ -154,6 +176,7 @@ function OptionRow<T extends string | number>({ label, icon, value, options, onC
   accentColor: string; testID?: string; note?: string;
 }) {
   const [open, setOpen] = React.useState(false);
+  const entered = useFirstRow();
   const current = options.find((o) => o.value === value);
   const box = useBackCloses(open, () => setOpen(false));
   // Samsung TV: the list opens with the cursor on the current choice.
@@ -167,6 +190,7 @@ function OptionRow<T extends string | number>({ label, icon, value, options, onC
       <Pressable
         onPress={() => setOpen((v) => !v)}
         focusable={true}
+        hasTVPreferredFocus={entered}
         style={({ focused }: any) => [styles.row, focused && { backgroundColor: accentColor }]}
         testID={testID}
       >
@@ -192,8 +216,8 @@ function OptionRow<T extends string | number>({ label, icon, value, options, onC
                 testID={testID ? `${testID}-${o.value}` : undefined}
               >
                 <View style={{ flex: 1 }}>
-                  <Text style={{ color: on ? accentColor : colors.onSurface, fontSize: TV ? 20 : font.base, fontWeight: on ? "800" : "500" }}>{o.label}</Text>
-                  {!!o.hint && <Text style={{ color: colors.textMuted, fontSize: TV ? 16 : font.sm, marginTop: 2 }}>{o.hint}</Text>}
+                  <Text style={{ color: on ? accentColor : colors.onSurface, fontSize: tvText(20, font.base), fontWeight: on ? "800" : "500" }}>{o.label}</Text>
+                  {!!o.hint && <Text style={{ color: colors.textMuted, fontSize: tvText(16, font.sm), marginTop: 2 }}>{o.hint}</Text>}
                 </View>
                 {on && <Ionicons name="checkmark" size={18} color={accentColor} />}
               </Pressable>
@@ -230,7 +254,7 @@ function HiddenGroup({ accentColor }: { accentColor: string }) {
           <InfoRow key={c.id} icon="tv-outline" label={c.name} value="Kanal" onPress={back(() => showChannel(c.id))} accentColor={accentColor} />
         ))}
       </Group>
-      <Text style={[styles.note, { marginTop: spacing.sm }]}>Gizlemek ya da sırasını değiştirmek için listede kategoriye veya kanala OK&apos;a basılı tut. Buradaki bir satıra basınca geri gelir.</Text>
+      <Text style={[styles.note, { marginTop: spacing.sm }]}>Gizlemek ya da sırasını değiştirmek için listede kategoriye veya kanala {ON_TV ? "OK'a basılı tut" : IS_WEB ? "sağ tıkla" : "basılı tut"}. Buradaki bir satıra basınca geri gelir.</Text>
     </View>
   );
 }
@@ -283,6 +307,7 @@ function LocaleRow({ code, info, locale, setLocale, accentColor, idx, arr }: any
 
 function SettingsButton({ label, onPress, danger, autoFocusTV, testID }: any) {
   const self = React.useRef<any>(null);
+  const entered = useFirstRow();
   React.useEffect(() => {
     if (IS_TIZEN && autoFocusTV && self.current) focusControl(self.current);
   }, [autoFocusTV]);
@@ -291,36 +316,21 @@ function SettingsButton({ label, onPress, danger, autoFocusTV, testID }: any) {
     <Pressable
       ref={self}
       testID={testID}
+      hasTVPreferredFocus={entered}
       onFocus={() => setFocused(true)}
       onBlur={() => setFocused(false)}
       style={[
         { backgroundColor: danger ? withAlpha(colors.error, 0.1) : colors.surfaceSecondary, padding: spacing.md, borderRadius: radius.md, alignItems: "center", borderWidth: 2, borderColor: "transparent" },
-        focused && { borderColor: danger ? colors.error : "white", backgroundColor: danger ? withAlpha(colors.error, 0.2) : "rgba(255,255,255,0.1)", transform: [{ scale: 1.02 }] }
+        focused && { borderColor: danger ? colors.error : "transparent", backgroundColor: danger ? withAlpha(colors.error, 0.2) : "rgba(255,255,255,0.18)", transform: [{ scale: 1.02 }] }
       ]}
       onPress={onPress}
       focusable={true}
     >
-      <Text style={{ color: danger ? colors.error : colors.onSurface, fontSize: TV ? 20 : font.base, fontWeight: "600" }}>{label}</Text>
+      <Text style={{ color: danger ? colors.error : colors.onSurface, fontSize: tvText(20, font.base), fontWeight: "600" }}>{label}</Text>
     </Pressable>
   );
 }
 
-function BackButton({ router }: any) {
-  const { accentColor } = useTheme();
-  const [focused, setFocused] = React.useState(false);
-  return (
-    <Pressable
-      onFocus={() => setFocused(true)}
-      onBlur={() => setFocused(false)}
-      onPress={() => router.back()}
-      hitSlop={10}
-      style={[focused && { backgroundColor: "rgba(255,255,255,0.1)", borderRadius: radius.md, borderWidth: 2, borderColor: accentColor }]}
-      focusable={true}
-    >
-      <Ionicons name="chevron-back" size={26} color="#fff" />
-    </Pressable>
-  );
-}
 
 export default function Settings() {
   return <SettingsView />;
@@ -392,7 +402,7 @@ export function SettingsView({ embedded = false }: { embedded?: boolean }) {
   const { isDesktop } = useResponsive();
   const [pinInput, setPinInput] = React.useState("");
   const [showPinSetup, setShowPinSetup] = React.useState(false);
-  const [category, setCategory] = React.useState<Category>(embedded || IS_TIZEN ? "library" : "account");
+  const [category, setCategory] = React.useState<Category>("library");
 
   const pinBox = useBackCloses(showPinSetup, () => setShowPinSetup(false));
   const pinSetupCard = showPinSetup && (
@@ -442,7 +452,7 @@ export function SettingsView({ embedded = false }: { embedded?: boolean }) {
       <Group title="Filmler ve diziler">
         <OptionRow icon="swap-vertical-outline" label="Sıralama" value={vodSort} options={VOD_SORTS} onChange={setVodSort} accentColor={accentColor} testID="set-vod-sort" />
       </Group>
-      {IS_TIZEN && <HiddenGroup accentColor={accentColor} />}
+      <HiddenGroup accentColor={accentColor} />
       <Group title="Profiller">
         <InfoRow icon="people-outline" label="Profilleri Yönet" value={activeProfile?.name || ""} onPress={() => router.push("/profiles")} accentColor={accentColor} />
       </Group>
@@ -478,7 +488,7 @@ export function SettingsView({ embedded = false }: { embedded?: boolean }) {
       <Group title="Hesap">
         <InfoRow icon="person-circle-outline" label="Hesap" value={currentEmail || "Hesapsız"} accentColor={accentColor} />
         <View style={{ gap: spacing.sm }}>
-          {TV && (
+          {PHONE_INPUT && (
             <SettingsButton
               label="Telefonla kaynak ekle (QR kod)"
               onPress={() => router.push({ pathname: "/login", params: { step: "type", phone: "1" } })}
@@ -491,7 +501,7 @@ export function SettingsView({ embedded = false }: { embedded?: boolean }) {
           {confirmSignOut ? (
             <View ref={signOutBox} style={styles.confirmCard}>
               <Text style={{ color: colors.onSurface, fontSize: font.lg, fontWeight: "700" }}>Çıkış yapılsın mı?</Text>
-              <Text style={{ color: colors.textMuted, fontSize: TV ? 17 : font.sm }}>
+              <Text style={{ color: colors.textMuted, fontSize: tvText(17, font.sm) }}>
                 Liste bu cihazdan silinir. Yeniden bağlanmak için hesap bilgilerini girmen gerekebilir.
               </Text>
               <View style={{ flexDirection: "row", gap: spacing.sm }}>
@@ -500,7 +510,7 @@ export function SettingsView({ embedded = false }: { embedded?: boolean }) {
               </View>
             </View>
           ) : (
-            <SettingsButton label="Çıkış Yap / Listeyi Sil" danger onPress={IS_TIZEN ? () => setConfirmSignOut(true) : signOut} testID="settings-sign-out" />
+            <SettingsButton label="Çıkış Yap / Listeyi Sil" danger onPress={() => setConfirmSignOut(true)} testID="settings-sign-out" />
           )}
           {currentEmail && !confirmDeleteAccount && (
             <SettingsButton label="Hesabı Sil" danger onPress={() => setConfirmDeleteAccount(true)} />
@@ -658,7 +668,7 @@ export function SettingsView({ embedded = false }: { embedded?: boolean }) {
   const advancedSection = (
     <>
     {/* A TV has no file picker or downloads folder. */}
-    {!IS_TIZEN && <BackupGroup accentColor={accentColor} />}
+    {!ON_TV && <BackupGroup accentColor={accentColor} />}
     <Group title="Performans">
       <OptionRow
         icon="flash-outline"
@@ -715,7 +725,7 @@ export function SettingsView({ embedded = false }: { embedded?: boolean }) {
         <View style={styles.desktopRoot}>
           <View style={styles.tvNav} {...({ dataSet: { tvside: "1" } } as any)}>
             <Text style={styles.tvNavTitle}>{t("settings.title")}</Text>
-            {TV_CATEGORIES.map((c) => {
+            {ORDERED_CATEGORIES.map((c) => {
               const active = category === c.id;
               return (
                 <Pressable
@@ -745,52 +755,21 @@ export function SettingsView({ embedded = false }: { embedded?: boolean }) {
     );
   }
 
-  if (isDesktop) {
+  if (isDesktop || ON_TV) {
     return (
       <View style={styles.root}>
         <View style={styles.desktopRoot}>
-          <View style={styles.desktopNav}>
-            {!embedded && (
-              <Pressable onPress={() => router.back()} style={styles.desktopBackRow} testID="settings-back" hitSlop={8}>
-                <Ionicons name="chevron-back" size={20} color={colors.textMuted} />
-                <Text style={styles.desktopBackText}>Geri</Text>
-              </Pressable>
-            )}
-            <Text style={styles.desktopNavTitle}>{t("settings.title")}</Text>
-            {/* Nuvio shows the active profile at the top of settings. */}
-            <Pressable
-              onPress={() => router.push("/profiles")}
-              style={({ hovered }: any) => [styles.desktopProfileRow, hovered && { backgroundColor: "rgba(255,255,255,0.06)" }]}
-              testID="settings-profile"
-            >
-              <ProfileAvatar avatar={activeProfile?.avatar} color={activeProfile?.color} size={38} />
-              <View style={{ flex: 1 }}>
-                <Text style={styles.desktopProfileName} numberOfLines={1}>{activeProfile?.name || "Profil"}</Text>
-                <Text style={styles.desktopProfileMeta} numberOfLines={1}>{currentEmail || "Hesapsız"}</Text>
-              </View>
-              <Ionicons name="swap-horizontal" size={18} color={colors.textMuted} />
-            </Pressable>
-            {CATEGORIES.map((c) => {
-              const active = category === c.id;
-              return (
-                <Pressable
-                  key={c.id}
-                  onPress={() => setCategory(c.id)}
-                  style={({ hovered }: any) => [
-                    styles.desktopNavItem,
-                    active && { backgroundColor: "rgba(255,255,255,0.1)" },
-                    hovered && !active && { backgroundColor: "rgba(255,255,255,0.05)" },
-                  ]}
-                  testID={`settings-category-${c.id}`}
-                >
-                  <Ionicons name={c.icon} size={20} color={active ? "#fff" : colors.textMuted} />
-                  <Text style={[styles.desktopNavLabel, active && { color: "#fff", fontWeight: "700" }]}>{c.label}</Text>
-                </Pressable>
-              );
-            })}
-          </View>
-          <ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: spacing.xl, gap: spacing.lg, maxWidth: 720 }}>
-            <Text style={styles.desktopContentTitle}>{CATEGORIES.find((c) => c.id === category)?.label}</Text>
+          <ScrollView style={styles.navScroll} contentContainerStyle={[tvSide.column, styles.nav]} showsVerticalScrollIndicator={false}>
+            <View style={styles.navHead}>
+              {!embedded && !ON_TV && <BackButton router={router} testID="settings-back" />}
+              <Text style={[tvSide.title, { marginBottom: 0 }, !embedded && !ON_TV && { marginLeft: 0 }]}>{t("settings.title")}</Text>
+            </View>
+            {ORDERED_CATEGORIES.map((c, i) => (
+              <SideItem last={i === ORDERED_CATEGORIES.length - 1} scope="settings" key={c.id} label={c.label} icon={c.icon} active={category === c.id} accentColor={accentColor} onSelect={() => setCategory(c.id)} testID={`settings-category-${c.id}`} />
+            ))}
+          </ScrollView>
+          <ScrollView key={category} style={{ flex: 1 }} contentContainerStyle={styles.tvContent}>
+            <Text style={styles.tvContentTitle}>{CATEGORIES.find((c) => c.id === category)?.label}</Text>
             {sectionsByCategory[category]}
           </ScrollView>
         </View>
@@ -808,6 +787,10 @@ export function SettingsView({ embedded = false }: { embedded?: boolean }) {
       </SafeAreaView>
 
       <ScrollView contentContainerStyle={{ padding: spacing.lg, gap: spacing.lg, paddingBottom: 60 }}>
+        <Group title="Filmler ve diziler">
+          <OptionRow icon="swap-vertical-outline" label="Sıralama" value={vodSort} options={VOD_SORTS} onChange={setVodSort} accentColor={accentColor} testID="set-vod-sort" />
+        </Group>
+        <HiddenGroup accentColor={accentColor} />
         {accountSection}
         {appearanceSection}
         {playerSection}
@@ -999,7 +982,7 @@ function PasswordRow({ label, value, onChangeText, placeholder }: { label: strin
 function Group({ title, children }: any) {
   return (
     <View>
-      <Text style={styles.groupTitle}>{title.toLocaleUpperCase(useI18n.getState().locale)}</Text>
+      <Text style={styles.groupTitle}>{upper(title, useI18n.getState().locale)}</Text>
       <View style={styles.group}>{children}</View>
     </View>
   );
@@ -1017,9 +1000,11 @@ function RowIcon({ icon, accentColor, focused }: { icon?: keyof typeof Ionicons.
 
 function InfoRow({ label, value, icon, accentColor, onPress }: { label: string; value: string; icon?: keyof typeof Ionicons.glyphMap; accentColor?: string, onPress?: () => void }) {
   const [focused, setFocused] = React.useState(false);
+  const entered = useFirstRow();
   return (
     <Pressable
       onPress={onPress}
+      hasTVPreferredFocus={entered}
       onFocus={() => setFocused(true)}
       onBlur={() => setFocused(false)}
       style={[styles.row, focused && { backgroundColor: accentColor }]}
@@ -1034,6 +1019,7 @@ function InfoRow({ label, value, icon, accentColor, onPress }: { label: string; 
 }
 function ToggleRow({ label, value, onValueChange, icon, testID, accentColor = colors.brandPrimary }: any) {
   const [focused, setFocused] = React.useState(false);
+  const entered = useFirstRow();
   return (
     <Pressable
       onFocus={() => setFocused(true)}
@@ -1041,6 +1027,7 @@ function ToggleRow({ label, value, onValueChange, icon, testID, accentColor = co
       style={[styles.row, focused && { backgroundColor: accentColor }]}
       onPress={() => onValueChange(!value)}
       focusable={true}
+      hasTVPreferredFocus={entered}
     >
       <RowIcon icon={icon} accentColor={accentColor} focused={focused} />
       <Text style={[styles.rowLabel, focused && { color: "#FFF", fontWeight: "700" }]}>{label}</Text>
@@ -1077,42 +1064,25 @@ const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.surface },
   header: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: spacing.lg, paddingVertical: spacing.md, borderBottomWidth: 1, borderBottomColor: colors.divider },
   title: { color: colors.onSurface, fontSize: font.xl, fontWeight: "800" },
-  groupTitle: { color: colors.textMuted, fontSize: TV ? 16 : font.sm, fontWeight: "700", letterSpacing: 1, textTransform: "uppercase", marginBottom: spacing.sm, marginLeft: spacing.xs },
+  groupTitle: { color: colors.textMuted, fontSize: tvText(16, font.sm), fontWeight: "700", letterSpacing: 1, textTransform: "uppercase", marginBottom: spacing.sm, marginLeft: spacing.xs },
   group: { backgroundColor: colors.surfaceSecondary, borderRadius: radius.lg, borderWidth: 1, borderColor: colors.border, overflow: "hidden" },
   row: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingVertical: 14, paddingHorizontal: spacing.lg, borderBottomWidth: 1, borderBottomColor: colors.divider, gap: spacing.md },
-  rowLabel: { color: colors.onSurface, fontSize: TV ? 20 : font.base, fontWeight: "500", flex: 1 },
-  rowValue: { color: colors.textMuted, fontSize: TV ? 20 : font.base, fontWeight: "500", maxWidth: TV ? 420 : 180 },
-  note: { color: colors.textMuted, fontSize: TV ? 17 : font.sm, lineHeight: TV ? 24 : 18, marginHorizontal: spacing.xs },
+  rowLabel: { color: colors.onSurface, fontSize: tvText(20, font.base), fontWeight: "500", flex: 1 },
+  rowValue: { color: colors.textMuted, fontSize: tvText(20, font.base), fontWeight: "500", maxWidth: TV ? 420 : 180 },
+  note: { color: colors.textMuted, fontSize: tvText(17, font.sm), lineHeight: TV ? 24 : 18, marginHorizontal: spacing.xs },
   confirmCard: { padding: spacing.lg, backgroundColor: colors.surfaceSecondary, borderRadius: radius.lg, borderWidth: 1, borderColor: colors.borderStrong, gap: spacing.md },
   rowIconChip: { width: 32, height: 32, borderRadius: radius.sm, alignItems: "center", justifyContent: "center" },
   // Nuvio's settings screen: a left category rail (title + icon rows) and a scrollable
   // content pane on the right showing only the selected category's groups.
   desktopRoot: { flex: 1, flexDirection: "row" },
-  desktopNav: { width: 260, backgroundColor: "#050505", borderRightWidth: 1, borderRightColor: "#1A1A1A", padding: spacing.lg, gap: 4 },
-  desktopBackRow: { flexDirection: "row", alignItems: "center", gap: 4, marginBottom: spacing.lg, alignSelf: "flex-start" },
-  desktopBackText: { color: colors.textMuted, fontSize: font.sm, fontWeight: "600" },
-  desktopNavTitle: { color: "#fff", fontSize: font.xxl, fontWeight: "800", marginBottom: spacing.lg },
-  desktopProfileRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: spacing.md,
-    padding: spacing.sm,
-    borderRadius: radius.lg,
-    backgroundColor: "rgba(255,255,255,0.03)",
-    borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.07)",
-    marginBottom: spacing.lg,
-  },
-  desktopProfileName: { color: "#fff", fontSize: font.base, fontWeight: "700" },
-  desktopProfileMeta: { color: colors.textMuted, fontSize: font.sm, marginTop: 1 },
-  desktopNavItem: { flexDirection: "row", alignItems: "center", gap: spacing.md, paddingVertical: 12, paddingHorizontal: spacing.md, borderRadius: radius.md },
-  desktopNavLabel: { color: colors.textMuted, fontSize: font.base, fontWeight: "600" },
+  navScroll: { flexGrow: 0, width: TV_SIDE_W, backgroundColor: "#050505" },
+  nav: { paddingBottom: 40, gap: 4 },
+  navHead: { flexDirection: "row", alignItems: "center", gap: 6, marginBottom: tvSize(24, 16) },
   tvNav: { width: TV_SIDE_W, backgroundColor: "#050505", paddingTop: 44, paddingLeft: 28, paddingRight: 20, gap: 4 },
   tvNavTitle: { color: "#fff", fontSize: 34, fontWeight: "800", marginBottom: 24, marginLeft: 16 },
   tvNavItem: { flexDirection: "row", alignItems: "center", gap: 16, height: 62, paddingRight: 14, borderRadius: radius.md, overflow: "hidden" },
   tvNavBar: { width: 4, height: 28, borderRadius: 2 },
   tvNavLabel: { flex: 1, color: colors.textMuted, fontSize: 20, fontWeight: "600" },
-  tvContent: { paddingTop: 48, paddingHorizontal: 44, paddingBottom: 80, gap: 22, maxWidth: 1040 },
-  tvContentTitle: { color: "#fff", fontSize: 28, fontWeight: "800" },
-  desktopContentTitle: { color: "#fff", fontSize: font.xxl, fontWeight: "800", marginBottom: spacing.sm },
+  tvContent: { paddingTop: tvSize(48, 28), paddingHorizontal: tvSize(44, 32), paddingBottom: 80, gap: tvSize(22, 18), maxWidth: tvSize(1040, 780) },
+  tvContentTitle: { color: "#fff", fontSize: tvText(28, 22), fontWeight: "800" },
 });

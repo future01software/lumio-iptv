@@ -1,3 +1,4 @@
+import { focusGrow, focusWash } from "@/src/theme/focus";
 import { tvFocus } from "@/src/tv/tv-focus";
 import React, { useEffect, useMemo, useState } from "react";
 import { View, Text, StyleSheet, TextInput, FlatList, Platform, BackHandler } from "react-native";
@@ -143,7 +144,7 @@ export default function MultiView() {
               style={({ focused }: any) => [
                 styles.segmentItem,
                 layout === n && { backgroundColor: accentColor },
-                focused && { borderColor: "#fff" },
+                focused && focusGrow,
               ]}
               testID={`multiview-layout-${n}`}
             >
@@ -175,7 +176,7 @@ export default function MultiView() {
                   style={({ focused }: any) => [
                     styles.tile,
                     isActive && ch && { borderColor: accentColor },
-                    focused && { borderColor: "#fff" },
+                    focused && focusWash,
                   ]}
                   testID={`multiview-tile-${i}`}
                 >

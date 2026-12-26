@@ -1,7 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import * as Crypto from "expo-crypto";
+import { IS_TIZEN } from "@/src/tv/is-tizen";
+import { PHONE_SERVER, phoneServer } from "@/src/tv/phone-server";
 
-// Samsung TV: typing on a phone instead of with the remote. The page the phone opens comes
-// from tizen/phone-service.js, which runs on the TV itself.
+// TVs: typing on a phone instead of with the remote. The page the phone opens comes from the
+// TV itself: tizen/phone-service.js on a Samsung TV, src/tv/phone-server.ts on Android TV.
+
+export const PHONE_INPUT = IS_TIZEN || PHONE_SERVER;
 
 const LOCAL = "http://127.0.0.1:8097/tv";
 const SERVICE = "LumioIPTV1.phone";
@@ -21,10 +26,16 @@ export type PhoneRequest = {
 /** The session in use; a new one, on whichever screen, takes over from the one before. */
 let active = 0;
 
-const post = (path: string, data?: unknown) => fetch(`${LOCAL}/${path}`, { method: "POST", body: JSON.stringify(data ?? {}) });
+async function post(path: string, data: unknown = {}): Promise<any> {
+  if (PHONE_SERVER) return phoneServer(path, data);
+  const res = await fetch(`${LOCAL}/${path}`, { method: "POST", body: JSON.stringify(data) });
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  return res.json();
+}
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 function launchService() {
+  if (!IS_TIZEN) return;
   const t = (window as any).tizen;
   try {
     t?.application.launchAppControl(new t.ApplicationControl("http://tizen.org/appcontrol/operation/pick"), SERVICE, () => {}, () => {});
@@ -32,7 +43,7 @@ function launchService() {
 }
 
 function newCode() {
-  return Array.from(crypto.getRandomValues(new Uint8Array(6)), (b) => LETTERS[b % LETTERS.length]).join("");
+  return Array.from(Crypto.getRandomBytes(6), (b) => LETTERS[b % LETTERS.length]).join("");
 }
 
 /**
@@ -71,7 +82,7 @@ export function usePhoneInput(request: PhoneRequest, onValues: (values: Record<s
     for (let i = 0; i < 24 && mine() && !at; i++) {
       // Now and then again: the service of an earlier session may just have been closing.
       if (i % 8 === 0) launchService();
-      at = await post("open", { code, ...r }).then((x) => x.json()).catch(() => null);
+      at = await post("open", { code, ...r }).catch(() => null);
       if (!at) await wait(400);
     }
     if (!mine()) return;
@@ -79,7 +90,7 @@ export function usePhoneInput(request: PhoneRequest, onValues: (values: Record<s
     if (!at?.address) return;
     let failed = 0;
     while (mine() && failed < 5) {
-      const got = await post("next").then((x) => (x.ok ? x.json() : Promise.reject())).catch(() => null);
+      const got = await post("next").catch(() => null);
       if (!mine()) return;
       if (!got) {
         failed++;
