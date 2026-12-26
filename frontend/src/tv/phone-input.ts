@@ -37,17 +37,20 @@ function newCode() {
 
 /**
  * `start` makes the address for the phone (null while it is being made, "" if it can't be).
- * Values come in through `onValues`: once, or for a live request until the screen closes.
+ * Values come in through `onValues`. It returns what went wrong, if anything: the phone shows
+ * it and can send again. The session ends once it went well (a live one when the screen closes).
  */
-export function usePhoneInput(request: PhoneRequest, onValues: (values: Record<string, string>) => void) {
+export function usePhoneInput(request: PhoneRequest, onValues: (values: Record<string, string>) => void | Promise<string | void>) {
   const [open, setOpen] = useState(false);
   const [address, setAddress] = useState<string | null>(null);
   const run = useRef(0);
+  /** The TV is trying the values: the screen may close itself before the phone is told. */
+  const settling = useRef(false);
   const latest = useRef({ request, onValues });
   latest.current = { request, onValues };
 
   const stop = useCallback(() => {
-    const own = !!run.current && active === run.current;
+    const own = !!run.current && active === run.current && !settling.current;
     run.current = 0;
     setOpen(false);
     if (!own) return;
@@ -58,6 +61,7 @@ export function usePhoneInput(request: PhoneRequest, onValues: (values: Record<s
 
   const start = useCallback(async () => {
     const id = (run.current = active = Date.now());
+    settling.current = false;
     const mine = () => run.current === id && active === id;
     const { request: r } = latest.current;
     const code = newCode();
@@ -85,9 +89,19 @@ export function usePhoneInput(request: PhoneRequest, onValues: (values: Record<s
       failed = 0;
       if (!got.values) continue;
       setOpen(false);
-      if (!r.live) stop();
-      latest.current.onValues(got.values);
-      if (!r.live) return;
+      settling.current = !r.live;
+      const result = latest.current.onValues(got.values);
+      if (r.live) continue;
+      // Not awaited here: the service must keep hearing from the app while the TV tries.
+      Promise.resolve(result).catch(() => "Olmadı. Tekrar dene.").then(async (wrong) => {
+        settling.current = false;
+        if (active !== id) return;
+        await post("status", wrong ? { state: "error", text: wrong } : { state: "ok", text: "Tamam, TV'ye eklendi." }).catch(() => {});
+        if (!wrong && active === id) {
+          run.current = active = 0;
+          post("close").catch(() => {});
+        }
+      });
     }
     if (mine()) setAddress("");
   }, [stop]);

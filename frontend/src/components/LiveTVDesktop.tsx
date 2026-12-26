@@ -109,7 +109,8 @@ export default function LiveTVDesktop() {
   }, []);
   const activeProfile = useProfiles((s) => s.active());
   const blocked = useMemo(() => activeProfile?.blockedKeywords || [], [activeProfile?.blockedKeywords]);
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
+  const dateLocale = IS_TIZEN ? (locale === "en" ? "en-GB" : "tr-TR") : undefined;
   const { accentColor } = useTheme();
 
   // Small windows (laptops, half-screen): shrink the preview so the info panel keeps
@@ -358,12 +359,12 @@ export default function LiveTVDesktop() {
       const d = new Date();
       d.setDate(d.getDate() + o);
       const label = o === 0 ? t("epg.today") : o === -1 ? t("epg.yesterday") : o === 1 ? t("epg.tomorrow")
-        : d.toLocaleDateString([], { weekday: "short", day: "numeric" });
+        : d.toLocaleDateString(dateLocale, { weekday: "short", day: "numeric" });
       out.push({ offset: o, label });
     }
     return out;
-  }, [playlist, t]);
-  const dayTitle = useMemo(() => new Date(gridStart + HOURS_BACK * 3600000).toLocaleDateString([], { weekday: "long", day: "numeric", month: "long" }), [gridStart]);
+  }, [playlist, t, dateLocale]);
+  const dayTitle = useMemo(() => new Date(gridStart + HOURS_BACK * 3600000).toLocaleDateString(dateLocale, { weekday: "long", day: "numeric", month: "long" }), [gridStart, dateLocale]);
 
   const currentTimeOffset = ((now - gridStart) / 60000) * PIXELS_PER_MINUTE;
 
@@ -904,18 +905,18 @@ const styles = StyleSheet.create({
   infoWrapper: { flex: 1, minWidth: 0, padding: spacing.lg, backgroundColor: colors.surfaceSecondary, borderLeftWidth: 1, borderColor: colors.border },
   infoChHeader: { flexDirection: "row", alignItems: "center", gap: 16, marginBottom: 24, borderBottomWidth: 1, borderColor: colors.border, paddingBottom: 16 },
   infoChLogo: { width: 64, height: 64, borderRadius: 8, backgroundColor: colors.surface },
-  infoChName: { color: colors.onSurface, fontSize: 20, fontWeight: "800", textTransform: "uppercase" },
-  infoChGroup: { color: colors.textMuted, fontSize: 13, marginTop: 2, textTransform: "uppercase" },
+  infoChName: { color: colors.onSurface, fontSize: IS_TIZEN ? 26 : 20, fontWeight: "800", textTransform: "uppercase" },
+  infoChGroup: { color: colors.textMuted, fontSize: IS_TIZEN ? 18 : 13, marginTop: 2, textTransform: "uppercase" },
   
   infoProgBox: { flex: 1 },
-  infoNowPlaying: { color: colors.textMuted, fontSize: 12, textTransform: "uppercase", fontWeight: "700", marginBottom: 6 },
+  infoNowPlaying: { color: colors.textMuted, fontSize: IS_TIZEN ? 16 : 12, textTransform: "uppercase", fontWeight: "700", marginBottom: 6 },
   infoProgTitle: { color: colors.onSurface, fontSize: 24, fontWeight: "700", marginBottom: 12 },
   progMeta: { flexDirection: "row", alignItems: "center", gap: 16, marginBottom: 12 },
-  progTime: { color: colors.textMuted, fontSize: 14, fontWeight: "600" },
+  progTime: { color: colors.textMuted, fontSize: IS_TIZEN ? 18 : 14, fontWeight: "600" },
   progDuration: { color: colors.textMuted, fontSize: 14 },
   progressTrack: { height: 4, backgroundColor: colors.border, borderRadius: 2, marginBottom: 16, overflow: "hidden" },
   progressFill: { height: "100%", borderRadius: 2 },
-  infoProgDesc: { color: colors.textMuted, fontSize: 14, lineHeight: 22 },
+  infoProgDesc: { color: colors.textMuted, fontSize: IS_TIZEN ? 18 : 14, lineHeight: IS_TIZEN ? 26 : 22 },
   upNextBox: { marginTop: 24, paddingTop: 16, borderTopWidth: 1, borderColor: colors.border },
   remindBtn: { flexDirection: "row", alignItems: "center", gap: 6, alignSelf: "flex-start", marginTop: 10, paddingVertical: 6, paddingHorizontal: 12, borderRadius: radius.pill, borderWidth: 2, borderColor: colors.borderStrong },
   remindText: { color: "#fff", fontSize: 12, fontWeight: "700" },
@@ -940,17 +941,17 @@ const styles = StyleSheet.create({
   nowPillText: { color: "#fff", fontSize: 11, fontWeight: "800", fontVariant: ["tabular-nums"] },
   liveFill: { position: "absolute", left: 0, top: 0, bottom: 0 },
 
-  guideBar: { height: 48, flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: spacing.md, borderBottomWidth: 1, borderColor: colors.border, backgroundColor: colors.surfaceSecondary },
-  guideDay: { color: colors.onSurface, fontSize: 14, fontWeight: "800", minWidth: 150 },
+  guideBar: { height: IS_TIZEN ? 54 : 48, flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: spacing.md, borderBottomWidth: 1, borderColor: colors.border, backgroundColor: colors.surfaceSecondary },
+  guideDay: { color: colors.onSurface, fontSize: IS_TIZEN ? 19 : 14, fontWeight: "800", minWidth: 150 },
   dayChips: { flexDirection: "row", gap: 6, flex: 1, minWidth: 0, overflow: "hidden" },
   dayChip: { paddingHorizontal: 12, paddingVertical: 5, borderRadius: radius.pill, borderWidth: 1, borderColor: colors.borderStrong },
-  dayChipText: { color: colors.textMuted, fontSize: 12, fontWeight: "700" },
+  dayChipText: { color: colors.textMuted, fontSize: IS_TIZEN ? 17 : 12, fontWeight: "700" },
   hourNav: { flexDirection: "row", gap: 6 },
   navBtn: { flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: 12, paddingVertical: 5, borderRadius: radius.md, borderWidth: 1, borderColor: colors.borderStrong },
-  navBtnText: { color: colors.onSurface, fontSize: 12, fontWeight: "700" },
+  navBtnText: { color: colors.onSurface, fontSize: IS_TIZEN ? 17 : 12, fontWeight: "700" },
 
   badgeRow: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 6, marginTop: 8 },
-  badge: { color: colors.onSurface, fontSize: 11, fontWeight: "800", paddingHorizontal: 7, paddingVertical: 2, borderRadius: 5, borderWidth: 1, borderColor: colors.borderStrong, overflow: "hidden" },
+  badge: { color: colors.onSurface, fontSize: IS_TIZEN ? 15 : 11, fontWeight: "800", paddingHorizontal: 7, paddingVertical: 2, borderRadius: 5, borderWidth: 1, borderColor: colors.borderStrong, overflow: "hidden" },
   bufferBadge: { flexDirection: "row", alignItems: "center", gap: 5, paddingHorizontal: 7, paddingVertical: 2, borderRadius: 5, backgroundColor: "rgba(255,255,255,0.06)" },
   bufferDot: { width: 7, height: 7, borderRadius: 4 },
   bufferText: { color: colors.textMuted, fontSize: 11, fontWeight: "700" },

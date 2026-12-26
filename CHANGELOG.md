@@ -17,12 +17,18 @@ The remote-control features below are for Samsung TVs (Tizen).
 ### Kumandayla kullanım
 - Bütün ekranlar kumandaya göre baştan düzenlendi; liste ve sayfalar kayarak ilerler.
 - OK tuşunu basılı tutunca kartın menüsü açılır (ör. son izlenenlerden kaldırma, kategori gizleme ve sıralama).
-- **Telefondan yazma:** ekrandaki kare kodu okut, adresi ve parolayı telefondan yaz.
+- **Telefondan yazma:** ekrandaki kare kodu okut, adresi ve parolayı telefondan yaz. Bir hata olursa
+  telefonda görünür, düzeltip yeniden gönderebilirsin.
+- Yazı kutularında TV klavyesi yalnızca OK'a basınca açılır.
+- Rehber, arama ve kaynak ekleme ekranında daha büyük yazılar.
 
 ### Ayarlar
 - İki bölmeli yeni ayarlar ekranı.
 - Açılış ekranı (ana sayfa, canlı TV ya da son kanal), 12/24 saat biçimi, tampon süresi, yayın biçimi,
   varsayılan ekran oranı, gizlenen kategoriler.
+
+### Bütün sürümler
+- Yenilenen kaynak ekleme ekranı; Mac, Windows ve tarayıcıda pencereye göre büyür.
 
 ### Hız ve düzeltmeler
 - Açılış kısaldı; ana sayfa afişleri açılış animasyonu biterken hazır olur.

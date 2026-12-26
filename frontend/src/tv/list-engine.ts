@@ -410,27 +410,27 @@ export const TV_LIST_CSS = `
   [data-tvlist]:focus .tvl-poster.tvl-cur .tvl-name { color: #fff; }
 
   .tvl-ch { display: flex; }
-  .tvl-chan { width: 260px; height: 60px; box-sizing: border-box; flex: none; display: flex; align-items: center; padding: 0 12px 0 9px; background: #1A1A1A; border-bottom: 1px solid #262626; border-right: 1px solid #262626; border-left: 3px solid transparent; }
-  .tvl-num { width: 28px; flex: none; font-size: 12px; color: #9CA3AF; }
-  .tvl-logo { position: relative; width: 32px; height: 32px; margin-right: 10px; flex: none; border-radius: 4px; overflow: hidden; display: flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 800; }
-  .tvl-logo img { position: absolute; top: 0; left: 0; width: 32px; height: 32px; object-fit: contain; background: #262626; }
-  .tvl-title { flex: 1; min-width: 0; font-size: 13px; font-weight: 600; text-transform: uppercase; }
-  .tvl-fav { flex: none; width: 16px; margin-left: 6px; font-size: 14px; color: #FF453A; }
+  .tvl-chan { width: 400px; height: 64px; box-sizing: border-box; flex: none; display: flex; align-items: center; padding: 0 12px 0 9px; background: #1A1A1A; border-bottom: 1px solid #262626; border-right: 1px solid #262626; border-left: 3px solid transparent; }
+  .tvl-num { width: 48px; flex: none; font-size: 16px; color: #9CA3AF; }
+  .tvl-logo { position: relative; width: 42px; height: 42px; margin-right: 14px; flex: none; border-radius: 4px; overflow: hidden; display: flex; align-items: center; justify-content: center; font-size: 15px; font-weight: 800; }
+  .tvl-logo img { position: absolute; top: 0; left: 0; width: 42px; height: 42px; object-fit: contain; background: #262626; }
+  .tvl-title { flex: 1; min-width: 0; font-size: 20px; font-weight: 600; text-transform: uppercase; }
+  .tvl-fav { flex: none; width: 16px; margin-left: 6px; font-size: 18px; color: #FF453A; }
   .tvl-arc { flex: none; display: none; width: 14px; height: 14px; margin-left: 6px; } .tvl-arc.has { display: block; }
-  .tvl-head span { float: right; margin-right: 12px; font-weight: 500; font-size: 11px; opacity: 0.8; }
+  .tvl-head span { float: right; margin-right: 12px; font-weight: 500; font-size: 14px; opacity: 0.8; }
   .tvl-ch.on .tvl-title { color: var(--tv-accent); }
   .tvl-ch.on .tvl-chan { background: #262626; }
   [data-tvlist]:focus .tvl-ch.tvl-cur:not(.prog) .tvl-chan { background: #3a3a3a; border-left-color: var(--tv-accent); }
-  .tvl-time { position: relative; flex: 1; height: 60px; overflow: hidden; box-sizing: border-box; border-bottom: 1px solid #262626; }
-  .tvl-strip { position: absolute; top: 0; left: 0; height: 60px; }
-  .tvl-prog { position: absolute; top: 0; height: 59px; box-sizing: border-box; padding: 11px 12px 0; border: 1px solid transparent; border-left-color: #262626; overflow: hidden; }
-  .tvl-prog b { display: block; font-size: 13px; font-weight: 500; line-height: 18px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .tvl-prog i { display: block; font-style: normal; font-size: 11px; color: #9CA3AF; white-space: nowrap; }
+  .tvl-time { position: relative; flex: 1; height: 64px; overflow: hidden; box-sizing: border-box; border-bottom: 1px solid #262626; }
+  .tvl-strip { position: absolute; top: 0; left: 0; height: 64px; }
+  .tvl-prog { position: absolute; top: 0; height: 63px; box-sizing: border-box; padding: 9px 14px 0; border: 1px solid transparent; border-left-color: #262626; overflow: hidden; }
+  .tvl-prog b { display: block; font-size: 18px; font-weight: 500; line-height: 24px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .tvl-prog i { display: block; font-style: normal; font-size: 14px; line-height: 20px; color: #9CA3AF; white-space: nowrap; }
   .tvl-prog u { position: absolute; left: 0; top: 0; bottom: 0; background: var(--tv-accent); opacity: 0.18; }
   .tvl-prog.past { opacity: 0.45; } .tvl-prog.past.can { opacity: 0.75; border: 1px dashed var(--tv-accent); }
   .tvl-prog.live { background: rgba(255,255,255,0.08); border-color: var(--tv-accent); } .tvl-prog.live b { color: var(--tv-accent); }
   [data-tvlist]:focus .tvl-cur .tvl-prog.at { background: #3a3a3a; border: 1px solid #3a3a3a; border-bottom: 3px solid var(--tv-accent); opacity: 1; }
-  .tvl-none { position: absolute; left: 0; right: 0; top: 6px; bottom: 6px; padding-left: 16px; line-height: 46px; border-radius: 12px; background: rgba(255,255,255,0.03); font-size: 12px; color: #9CA3AF; }
+  .tvl-none { position: absolute; left: 0; right: 0; top: 6px; bottom: 6px; padding-left: 16px; line-height: 50px; border-radius: 12px; background: rgba(255,255,255,0.03); font-size: 17px; color: #9CA3AF; }
 
   .tvl-over { position: absolute; top: 0; left: 0; right: 0; bottom: 0; z-index: 30; overflow: hidden; color: #fff; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; background: linear-gradient(90deg, rgba(0,0,0,0.72) 0, rgba(0,0,0,0.6) 760px, rgba(0,0,0,0) 1240px); }
   .tvl-side-cols { position: absolute; top: 0; bottom: 0; left: 0; display: flex; transform: translate3d(-320px,0,0); transition: transform 200ms ease-out; will-change: transform; }
@@ -480,11 +480,11 @@ export const TV_LIST_CSS = `
   .tvl-bar-row button:focus::after { content: ""; position: absolute; left: 14px; right: 14px; bottom: 0; height: 4px; border-radius: 2px; background: var(--tv-accent); }
   .tvl-bar-more { height: 24px; margin-top: 2px; display: flex; justify-content: center; }
 
-  .tvl-ruler { position: relative; height: 40px; flex: none; overflow: hidden; background: #1A1A1A; border-bottom: 1px solid #262626; color: #9CA3AF; font: 600 12px/40px -apple-system, BlinkMacSystemFont, Roboto, Arial, sans-serif; }
-  .tvl-ruler .tvl-strip { height: 40px; left: 260px; }
+  .tvl-ruler { position: relative; height: 44px; flex: none; overflow: hidden; background: #1A1A1A; border-bottom: 1px solid #262626; color: #9CA3AF; font: 600 17px/44px -apple-system, BlinkMacSystemFont, Roboto, Arial, sans-serif; }
+  .tvl-ruler .tvl-strip { height: 44px; left: 400px; }
   .tvl-ruler .tvl-strip span { position: absolute; top: 0; padding-left: 8px; border-left: 1px solid #262626; }
-  .tvl-ruler .tvl-strip em { position: absolute; top: 9px; width: 56px; white-space: nowrap; height: 22px; line-height: 22px; border-radius: 11px; text-align: center; font-style: normal; font-size: 11px; font-weight: 800; color: #fff; background: var(--tv-accent); }
-  .tvl-head { display: flex; } .tvl-head b { flex: 1; min-width: 0; margin-right: 10px; color: #fff; font-size: 14px; }
-  .tvl-head { position: absolute; left: 0; top: 0; width: 259px; height: 40px; padding-left: 12px; box-sizing: border-box; background: #1A1A1A; border-right: 1px solid #262626; }
-  .tvl-now { position: absolute; top: 40px; bottom: 0; width: 2px; background: var(--tv-accent); pointer-events: none; }
+  .tvl-ruler .tvl-strip em { position: absolute; top: 8px; width: 72px; white-space: nowrap; height: 28px; line-height: 28px; border-radius: 14px; text-align: center; font-style: normal; font-size: 15px; font-weight: 800; color: #fff; background: var(--tv-accent); }
+  .tvl-head { display: flex; } .tvl-head b { flex: 1; min-width: 0; margin-right: 10px; color: #fff; font-size: 19px; }
+  .tvl-head { position: absolute; left: 0; top: 0; width: 399px; height: 44px; padding-left: 12px; box-sizing: border-box; background: #1A1A1A; border-right: 1px solid #262626; }
+  .tvl-now { position: absolute; top: 44px; bottom: 0; width: 2px; background: var(--tv-accent); pointer-events: none; }
 `;

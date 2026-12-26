@@ -478,6 +478,12 @@ export function SettingsView({ embedded = false }: { embedded?: boolean }) {
       <Group title="Hesap">
         <InfoRow icon="person-circle-outline" label="Hesap" value={currentEmail || "Hesapsız"} accentColor={accentColor} />
         <View style={{ gap: spacing.sm }}>
+          {TV && (
+            <SettingsButton
+              label="Telefonla kaynak ekle (QR kod)"
+              onPress={() => router.push({ pathname: "/login", params: { step: "type", phone: "1" } })}
+            />
+          )}
           <SettingsButton
             label="Kaynağı Değiştir / Yeni Kaynak Ekle"
             onPress={() => router.push({ pathname: "/login", params: { step: "type" } })}

@@ -20,7 +20,6 @@ import {
 import { useRouter, useLocalSearchParams } from "expo-router";
 import { LinearGradient } from "expo-linear-gradient";
 import { BlurView } from "expo-blur";
-import { Image } from "expo-image";
 import { Ionicons } from "@expo/vector-icons";
 import { SafeAreaView } from "react-native-safe-area-context";
 import * as DocumentPicker from "expo-document-picker";
@@ -31,7 +30,11 @@ import { useAccount } from "@/src/store/account-store";
 import { useI18n } from "@/src/store/i18n-store";
 import { useTheme } from "@/src/store/theme-store";
 import { useResponsive } from "@/src/hooks/use-responsive";
-import { colors, spacing, radius, font, DEMO_PLAYLIST } from "@/src/theme/tokens";
+import { colors, spacing, radius, font as baseFont, DEMO_PLAYLIST } from "@/src/theme/tokens";
+import { tvFocus } from "@/src/tv/tv-focus";
+
+// Samsung TV: read from the sofa, so everything here is larger.
+const font = IS_TIZEN ? { ...baseFont, sm: 18, base: 20, lg: 23, xl: 32 } : baseFont;
 
 type Mode = "xtream" | "m3u";
 type Step = "welcome" | "signup" | "type" | "name" | "url" | "creds";
@@ -39,7 +42,7 @@ const VALID_STEPS: Step[] = ["welcome", "signup", "type", "name", "url", "creds"
 
 export default function Login() {
   const router = useRouter();
-  const params = useLocalSearchParams<{ step?: string }>();
+  const params = useLocalSearchParams<{ step?: string; phone?: string }>();
   const loadPlaylist = useIPTV((s) => s.loadPlaylist);
   const loading = useIPTV((s) => s.loading);
   const error = useIPTV((s) => s.error);
@@ -48,7 +51,10 @@ export default function Login() {
   const removeSavedAccount = useIPTV((s) => s.removeSavedAccount);
   const { t } = useI18n();
   const { accentColor } = useTheme();
-  const { isDesktop, isTV } = useResponsive();
+  const { isDesktop, isTV, width, height } = useResponsive();
+  // Mac, Windows and browsers: everything grows with the window. The Samsung TV has its own
+  // sizes, Android TV its own canvas, and phones the single-column layout below.
+  const grow = Platform.OS === "web" && !IS_TIZEN ? Math.min(1.5, Math.max(1, Math.min(width / 1280, height / 800))) : 1;
   // TVs get the desktop split layout: natively the window is a 1280x720dp canvas on
   // every TV (see android/.../TvScale.kt), which the desktop layout was designed for.
   const split = isDesktop || isTV;
@@ -189,12 +195,17 @@ export default function Login() {
         setUsername(cfg.username);
         setPassword(cfg.password);
       }
-      if (await loadPlaylist(cfg)) {
-        await addSavedAccount(cfg);
-        goHome(router);
-      }
+      if (!(await loadPlaylist(cfg))) return `Liste açılamadı: ${useIPTV.getState().error || "bilgileri kontrol et"}`;
+      await addSavedAccount(cfg);
+      goHome(router);
     },
   );
+
+  // Settings > "Telefonla kaynak ekle" opens the QR code straight away.
+  const startPhone = phone.start;
+  useEffect(() => {
+    if (IS_TIZEN && params.phone) startPhone();
+  }, [params.phone, startPhone]);
 
   async function quickLogin(cfg: any) {
     const ok = await loadPlaylist(cfg);
@@ -270,7 +281,8 @@ export default function Login() {
                   <View style={{ flex: 1 }}>
                     <Text style={savedStyles.name} numberOfLines={1}>{acc.name}</Text>
                     <Text style={savedStyles.sub} numberOfLines={1}>
-                      {acc.type === "xtream" ? `${acc.server} • ${acc.username}` : acc.m3u_url}
+                      {/* Not the address and user name on a TV: everyone in the room reads along. */}
+                      {IS_TIZEN ? (acc.type === "xtream" ? "Xtream Codes" : "M3U listesi") : acc.type === "xtream" ? `${acc.server} • ${acc.username}` : acc.m3u_url}
                     </Text>
                   </View>
                   <Ionicons name="chevron-forward" size={18} color={colors.textMuted} />
@@ -291,7 +303,7 @@ export default function Login() {
         <Text style={styles.stepTitle}>Yeni Kaynak Ekle</Text>
         <Text style={styles.stepSubtitle}>Eklemek istediğiniz IPTV bağlantı türünü seçin.</Text>
         {IS_TIZEN && (
-          <TVPressable style={styles.typeBtn} focusStyle={styles.typeBtnFocused} onPress={phone.start} testID="login-phone">
+          <TVPressable style={styles.typeBtn} focusStyle={styles.typeBtnFocused} onPress={phone.start} testID="login-phone" {...tvFocus(savedAccounts.length === 0)}>
             <Ionicons name="phone-portrait-outline" size={24} color="#FFF" />
             <View style={{ marginLeft: 12 }}>
               <Text style={styles.typeBtnTitle}>Telefondan yaz</Text>
@@ -544,17 +556,16 @@ export default function Login() {
           style={StyleSheet.absoluteFillObject}
         />
         {phone.open && <PhoneInputModal title="Telefondan yaz" address={phone.address} onClose={phone.stop} />}
-        <View style={styles.desktopRoot}>
+        <View style={[styles.desktopRoot, grow > 1 && ({ zoom: grow } as any)]}>
           <View style={styles.desktopLeft}>
             <View style={styles.desktopBrandRow}>
-              <Image source={require("@/assets/images/icon.png")} style={styles.desktopLogo} contentFit="contain" />
-              <Text style={styles.title}>
+              <Text style={[styles.title, styles.splitTitle]}>
                 <Text style={{ color: accentColor }}>lumi</Text>
                 <Text style={{ color: "#FFF" }}>o</Text>
               </Text>
             </View>
-            <Text style={styles.desktopHeadline}>Playlistini bağla,{"\n"}izlemeye başla</Text>
-            <Text style={styles.desktopSub}>Kanallarına, filmlerine ve dizilerine tek bir yerden ulaş.</Text>
+            <Text style={styles.desktopHeadline}>{"Kanalların, filmlerin\nve dizilerin tek yerde"}</Text>
+            <Text style={styles.desktopSub}>{IS_TIZEN ? "Listeni bir kez ekle. Kumandayla yazmak zor gelirse telefonunu kullan." : "Listeni bir kez ekle, izlemeye başla."}</Text>
           </View>
 
           <View style={styles.desktopRight}>
@@ -673,7 +684,7 @@ const inputStyles = StyleSheet.create({
   fieldRow: {
     flexDirection: "row",
     alignItems: "center",
-    height: 56,
+    height: IS_TIZEN ? 68 : 56,
     backgroundColor: "rgba(255,255,255,0.04)",
     borderWidth: 1,
     borderColor: "rgba(255,255,255,0.08)",
@@ -693,22 +704,22 @@ const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.surface },
   header: { alignItems: "center", marginBottom: spacing.xxl },
   title: { color: colors.onSurface, fontSize: 48, fontWeight: "800", letterSpacing: -1 },
+  splitTitle: { fontSize: IS_TIZEN ? 104 : 76, letterSpacing: IS_TIZEN ? -3 : -2 },
   desktopRoot: { flex: 1, flexDirection: "row" },
   desktopLeft: {
-    flex: 4, justifyContent: "center", paddingHorizontal: 80,
+    flex: IS_TIZEN ? 5 : 4, justifyContent: "center", paddingHorizontal: 80,
   },
   desktopBrandRow: { flexDirection: "row", alignItems: "center", gap: spacing.md, marginBottom: spacing.xxl },
-  desktopLogo: { width: 40, height: 40 },
-  desktopHeadline: { color: "#fff", fontSize: 40, fontWeight: "800", lineHeight: 46, letterSpacing: -0.5, marginBottom: spacing.md },
-  desktopSub: { color: "rgba(255,255,255,0.55)", fontSize: font.lg, maxWidth: 420 },
+  desktopHeadline: { color: "#fff", fontSize: IS_TIZEN ? 50 : 40, fontWeight: "800", lineHeight: IS_TIZEN ? 60 : 46, letterSpacing: -0.5, marginBottom: spacing.md },
+  desktopSub: { color: "rgba(255,255,255,0.65)", fontSize: font.lg, lineHeight: IS_TIZEN ? 34 : undefined, maxWidth: IS_TIZEN ? 560 : 420 },
   desktopRight: { flex: 5, justifyContent: "center", alignItems: "center", paddingHorizontal: 40 },
   // Nuvio's form pane: a subtle glass panel floating over the same diagonal gradient as the
   // rest of the window, not a flat differently-colored column.
   desktopFormPane: {
-    width: "100%", maxWidth: 520, borderRadius: radius.lg,
+    width: "100%", maxWidth: IS_TIZEN ? 720 : 520, borderRadius: radius.lg,
     backgroundColor: "rgba(255,255,255,0.022)",
     borderWidth: 1, borderColor: "rgba(255,255,255,0.07)",
-    paddingHorizontal: 48, paddingVertical: 56,
+    paddingHorizontal: 48, paddingVertical: IS_TIZEN ? 40 : 56,
   },
   desktopRightContent: { justifyContent: "center", width: "100%" },
   localOnlyNote: { color: colors.textMuted, fontSize: font.sm, textAlign: "center", marginTop: spacing.lg },

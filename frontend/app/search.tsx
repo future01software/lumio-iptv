@@ -7,6 +7,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 
 import { FocusPressable } from "@/src/components/FocusPressable";
 import { IS_TIZEN } from "@/src/tv/is-tizen";
+import { tvFocus } from "@/src/tv/tv-focus";
 import { usePhoneInput } from "@/src/tv/phone-input";
 import { PhoneInputModal } from "@/src/tv/PhoneInputModal";
 import { arrangeItems, useListPrefs } from "@/src/store/list-prefs-store";
@@ -86,7 +87,8 @@ export default function Search() {
             <TextInput
               value={query}
               onChangeText={setQuery}
-              autoFocus
+              autoFocus={!IS_TIZEN}
+              {...tvFocus(true)}
               placeholder={t("search.placeholder")}
               placeholderTextColor={colors.textMuted}
               style={styles.input}
@@ -184,17 +186,17 @@ const styles = StyleSheet.create({
   header: { backgroundColor: colors.surface, paddingHorizontal: spacing.lg, paddingBottom: spacing.sm, borderBottomWidth: 1, borderBottomColor: colors.divider },
   searchRow: { flexDirection: "row", alignItems: "center", gap: spacing.md, paddingTop: spacing.sm },
   searchBox: { flex: 1, flexDirection: "row", alignItems: "center", gap: spacing.sm, backgroundColor: colors.surfaceSecondary, borderRadius: radius.md, paddingHorizontal: spacing.md, paddingVertical: 10 },
-  input: { flex: 1, color: colors.onSurface, fontSize: font.lg, padding: 0 },
+  input: { flex: 1, color: colors.onSurface, fontSize: IS_TIZEN ? 22 : font.lg, padding: 0 },
   phoneBtn: { flexDirection: "row", alignItems: "center", gap: 8, height: 44, paddingHorizontal: 18, borderRadius: radius.md, backgroundColor: colors.surfaceSecondary },
   tabs: { flexDirection: "row", gap: spacing.sm, marginTop: spacing.md },
   tabBtn: { paddingHorizontal: spacing.md, paddingVertical: 6, borderRadius: radius.pill, backgroundColor: colors.surfaceSecondary, borderWidth: 1, borderColor: colors.border },
   tabActive: { backgroundColor: colors.brandPrimary, borderColor: colors.brandPrimary },
-  tabText: { color: colors.onSurfaceSecondary, fontSize: font.sm, fontWeight: "600" },
+  tabText: { color: colors.onSurfaceSecondary, fontSize: IS_TIZEN ? 17 : font.sm, fontWeight: "600" },
   tabTextActive: { color: "#fff" },
   resultRow: { flexDirection: "row", alignItems: "center", gap: spacing.md, padding: spacing.md, backgroundColor: colors.surfaceSecondary, borderRadius: radius.md, borderWidth: 1, borderColor: colors.border },
   resultImg: { width: 60, height: 60, borderRadius: radius.sm, backgroundColor: colors.surfaceTertiary, overflow: "hidden" },
   resultLogo: { width: "100%", height: "100%" },
   resultPoster: { borderRadius: radius.sm },
-  resultName: { color: colors.onSurface, fontSize: font.base, fontWeight: "600" },
-  resultKind: { color: colors.brandPrimary, fontSize: 11, fontWeight: "700", letterSpacing: 1, marginTop: 4 },
+  resultName: { color: colors.onSurface, fontSize: IS_TIZEN ? 21 : font.base, fontWeight: "600" },
+  resultKind: { color: colors.brandPrimary, fontSize: IS_TIZEN ? 15 : 11, fontWeight: "700", letterSpacing: 1, marginTop: 4 },
 });

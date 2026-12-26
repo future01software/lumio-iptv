@@ -142,7 +142,14 @@ function reveal(el: HTMLElement) {
  * fields, the menu rail and DOM lists have their own look.
  */
 function mark(el: HTMLElement) {
-  if (isText(el) || el.dataset.tvlist || railOf(el)) return;
+  if (isText(el)) {
+    // The box around the field, when there is one.
+    const box = el.parentElement && el.parentElement.offsetHeight < 80 && !el.parentElement.querySelector("button, [tabindex]") ? el.parentElement : el;
+    box.setAttribute("data-tvmark", "lit");
+    el.addEventListener("blur", () => box.removeAttribute("data-tvmark"), { once: true });
+    return;
+  }
+  if (el.dataset.tvlist || railOf(el)) return;
   const small = el.offsetWidth <= 56 && el.offsetHeight <= 56 && getComputedStyle(el).borderRadius === "0px";
   // Long rows and buttons would grow over their neighbours or out of their box.
   const wide = el.offsetWidth > 240 && !el.querySelector("img");
@@ -150,7 +157,34 @@ function mark(el: HTMLElement) {
   el.addEventListener("blur", () => el.removeAttribute("data-tvmark"), { once: true });
 }
 
+/**
+ * The TV's keyboard opens as soon as a text field gets focus, and then keeps the arrow keys:
+ * the viewer could not get past the field. So a field is read-only until OK is pressed on it.
+ */
+let editing: HTMLInputElement | null = null;
+const lock = (el: Element | null) => {
+  if (isText(el) && el !== editing) (el as HTMLInputElement).readOnly = true;
+};
+function edit(el: HTMLInputElement) {
+  editing = el;
+  el.readOnly = false;
+  el.blur();
+  // After this key press, so that the keyboard doesn't take it as its own first key.
+  setTimeout(() => {
+    el.focus({ preventScroll: true });
+    el.setSelectionRange?.(el.value.length, el.value.length);
+    mark(el);
+  }, 60);
+}
+function stopEditing() {
+  const el = editing;
+  editing = null;
+  lock(el);
+}
+
 function focus(el: HTMLElement) {
+  if (el !== editing) stopEditing();
+  lock(el);
   el.focus({ preventScroll: true });
   if (document.activeElement === el) mark(el);
   reveal(el);
@@ -365,9 +399,10 @@ export function startSpatialNav() {
     "keydown",
     (e) => {
       if (e.keyCode === 65376 || e.keyCode === 65385) {
-        // On-screen keyboard closed (Done / Cancel): step off the field, or it reopens.
+        // On-screen keyboard closed. Done: on to what is below; Cancel: stay on the field.
         const field = document.activeElement as HTMLElement | null;
-        if (isText(field)) {
+        stopEditing();
+        if (isText(field) && e.keyCode === 65376) {
           const r = rectOf(field!);
           const next = best(r, "down", scope(), field) ?? best(r, "right", scope(), field);
           if (next) focus(next);
@@ -380,13 +415,19 @@ export function startSpatialNav() {
         if (e.key === "Enter" && !suspended?.()) {
           onActivity?.();
           if (!current()) focusDefault();
+          const f = document.activeElement as HTMLInputElement | null;
+          if (isText(f) && f !== editing) {
+            e.preventDefault();
+            e.stopImmediatePropagation();
+            if (!e.repeat) edit(f!);
+          }
         }
         return;
       }
       if (suspended?.()) return;
       onActivity?.();
       const a = document.activeElement;
-      if (isText(a) && (dir === "left" || dir === "right")) {
+      if (isText(a) && a === editing && (dir === "left" || dir === "right")) {
         const f = a as HTMLInputElement;
         const at = f.selectionStart ?? 0;
         if (dir === "left" ? at > 0 : at < f.value.length) return;
@@ -411,6 +452,13 @@ export function startSpatialNav() {
     },
     true,
   );
+  // Fields that focus themselves when their screen opens.
+  document.addEventListener("focusin", (e) => {
+    const el = e.target as HTMLElement;
+    if (!isText(el) || el === editing) return;
+    lock(el);
+    mark(el);
+  }, true);
   // Keep something focused: after a screen opens, a panel closes or a row is recycled.
   setInterval(() => {
     if (!suspended?.() && !current()) focusDefault();

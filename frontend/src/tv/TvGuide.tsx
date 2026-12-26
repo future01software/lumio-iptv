@@ -17,7 +17,7 @@ type Cell = {
 /** Free space at the left edge of the screen (TVs crop a little). */
 export const TV_GUIDE_PAD = 28;
 const PX_PER_MIN = 6;
-const CHANNEL_W = 260; // also in TV_LIST_CSS
+const CHANNEL_W = 400; // also in TV_LIST_CSS
 const CLOCK_SVG =
   '<svg viewBox="0 0 14 14" width="14" height="14" fill="none" stroke="#9CA3AF" stroke-width="1.2"><circle cx="7" cy="7" r="6"/><path d="M7 3.5V7l2.5 1.5"/></svg>';
 const clock = clockText;
@@ -86,7 +86,7 @@ export function TvGuide(props: Props) {
     return {
       count: channels.length,
       cols: 1,
-      rowH: 60,
+      rowH: 64,
       mark,
       create: (): Cell => {
         const el = div("tvl-ch");
@@ -137,7 +137,7 @@ export function TvGuide(props: Props) {
           d.style.width = `${width}px`;
           if (live) d.appendChild(document.createElement("u")).style.width = `${((n - s) / (e - s)) * 100}%`;
           // Programmes that began before the visible part keep their title in view.
-          const shift = Math.max(0, Math.min(viewX.current - left, width - 140));
+          const shift = Math.max(0, Math.min(viewX.current - left, width - 190));
           const b = document.createElement("b");
           b.textContent = (!past && !live && latest.current.hasReminder(ch, p) ? "🔔 " : "") + p.title;
           const t = document.createElement("i");
@@ -247,7 +247,7 @@ export function TvGuide(props: Props) {
           {Array.from({ length: hours }).map((_, i) => (
             <span key={i} style={{ left: i * 60 * PX_PER_MIN }}>{clock(gridStart + i * 3600000)}</span>
           ))}
-          {nowX > 0 && nowX < hours * 60 * PX_PER_MIN && <em style={{ left: nowX - 28 }}>{clock(now)}</em>}
+          {nowX > 0 && nowX < hours * 60 * PX_PER_MIN && <em style={{ left: nowX - 36 }}>{clock(now)}</em>}
         </div>
         <div className="tvl-head"><b className="tvl-line">{props.heading}</b><span>☰ OK'a basılı tut</span></div>
       </div>

@@ -12,6 +12,7 @@ var QUIET_MS = 40000; // the app asks every 20 s; without it the service ends
 
 var server = null;
 var session = null; // { code, title, fields, live, wrong, queue }
+var outcome = null; // { code, state, text }: what became of the values, for the phone to show
 var waiting = null; // the app's open /tv/next request
 var lastSeen = 0;
 var watchdog = null;
@@ -63,6 +64,7 @@ function fromApp(req, res) {
     return body(req, function (v) {
       if (!v || !/^[A-Z2-9]{6}$/.test(v.code)) return json(res, 400, {});
       session = { code: v.code, title: v.title, fields: v.fields || [], live: !!v.live, wrong: 0, queue: [] };
+      outcome = null;
       json(res, 200, { address: lanAddress(), port: PORT });
     });
   }
@@ -72,6 +74,12 @@ function fromApp(req, res) {
     setTimeout(function () { if (waiting === res) { waiting = null; json(res, 200, {}); } }, 20000);
     return answerApp();
   }
+  if (req.url === "/tv/status") {
+    return body(req, function (v) {
+      if (v && session) outcome = { code: session.code, state: v.state, text: String(v.text || "").slice(0, 300) };
+      json(res, 200, {});
+    });
+  }
   if (req.url === "/tv/close") {
     json(res, 200, {});
     return stop();
@@ -80,7 +88,10 @@ function fromApp(req, res) {
 }
 
 function fromPhone(req, res) {
-  var code = req.url.slice(1).split("?")[0].toUpperCase();
+  var parts = req.url.slice(1).split("?")[0].split("/");
+  var code = parts[0].toUpperCase();
+  // Still answered for a moment after the session closed: the phone wants to know how it ended.
+  if (parts[1] === "status" && outcome && outcome.code === code) return json(res, 200, { state: outcome.state, text: outcome.text });
   if (!session || session.wrong >= MAX_WRONG || code !== session.code) {
     if (session && code && !/^(FAVICON|APPLE-)/.test(code)) session.wrong++;
     res.writeHead(404, { "Content-Type": "text/html; charset=utf-8" });
@@ -93,6 +104,7 @@ function fromPhone(req, res) {
       session.fields.forEach(function (f) { if (typeof v[f.name] === "string") out[f.name] = v[f.name].slice(0, 4000); });
       if (session.live) session.queue = []; // only the latest text matters
       session.queue.push(out);
+      if (!session.live) outcome = { code: session.code, state: "busy", text: "" };
       answerApp();
       json(res, 200, { ok: true });
     });
@@ -144,13 +156,29 @@ function form() {
     if (tabs.length) pick(tabs[0].dataset.tab);
     var show = document.getElementById("show");
     if (show) show.onchange = function () { document.querySelectorAll("[data-secret]").forEach(function (i) { i.type = show.checked ? "text" : "password"; }); };
+    function busy(on) { var b = document.querySelector(".send"); b.disabled = on; b.style.opacity = on ? 0.5 : 1; }
+    // Asks the TV how it went; after a mistake the form can be corrected and sent again.
+    function follow(missed) {
+      setTimeout(function () {
+        fetch(location.pathname + "/status").then(function (r) { if (!r.ok) throw 0; return r.json(); }).then(function (s) {
+          if (s.state === "busy") return follow(0);
+          if (s.state === "ok") return say(s.text || "Tamam. TV'ye bakabilirsin.", true);
+          busy(false);
+          say(s.text || "Olmadı. Bilgileri kontrol edip tekrar gönder.");
+        }).catch(function () {
+          if (missed < 5) return follow(missed + 1);
+          busy(false);
+          say("TV'ye ulaşılamadı. TV'deki QR kodu yeniden okut.");
+        });
+      }, 800);
+    }
     function send() {
       var v = {};
       document.querySelectorAll("[data-group]").forEach(function (d) { if (!d.hidden) { var i = d.querySelector("input"); v[i.name] = i.value; } });
       if (!live) for (var k in v) if (!v[k].trim()) { say("Bütün alanları doldur."); return; }
       fetch(location.pathname, { method: "POST", body: JSON.stringify(v) }).then(function (r) {
         if (!r.ok) throw 0;
-        if (!live) { say("Gönderildi. TV'ye bakabilirsin.", true); document.querySelector(".send").disabled = true; }
+        if (!live) { busy(true); say("Televizyon deniyor…", true); follow(0); }
         else say("");
       }).catch(function () { say("TV'ye ulaşılamadı. TV'deki QR ekranı açık mı?"); });
     }
@@ -170,7 +198,7 @@ function stop() {
     if (server) server.close();
     server = null;
     try { tizen.application.getCurrentApplication().exit(); } catch (e) {}
-  }, 1500);
+  }, 6000);
 }
 
 function start() {
