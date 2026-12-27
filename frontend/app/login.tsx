@@ -1,3 +1,5 @@
+import { fillTone } from "@/src/utils/color";
+import { focusGrow, focusWash } from "@/src/theme/focus";
 import { IS_TIZEN } from "@/src/tv/is-tizen";
 import { ON_TV, tvText } from "@/src/tv/tv-size";
 import { PHONE_INPUT, usePhoneInput } from "@/src/tv/phone-input";
@@ -443,7 +445,7 @@ export default function Login() {
           <TVPressable style={styles.btnGhost} onPress={() => setStep("type")}>
             <Text style={styles.btnGhostText}>Geri</Text>
           </TVPressable>
-          <TVPressable style={[styles.btnPrimary, { backgroundColor: accentColor, flex: 1 }]} onPress={nextStep}>
+          <TVPressable style={[styles.btnPrimary, { backgroundColor: fillTone(accentColor), flex: 1 }]} onPress={nextStep}>
             <Text style={styles.btnPrimaryText}>İleri</Text>
           </TVPressable>
         </View>
@@ -481,7 +483,7 @@ export default function Login() {
           <TVPressable style={styles.btnGhost} onPress={() => setStep("name")}>
             <Text style={styles.btnGhostText}>Geri</Text>
           </TVPressable>
-          <TVPressable style={[styles.btnPrimary, { backgroundColor: accentColor, flex: 1 }]} onPress={nextStep}>
+          <TVPressable style={[styles.btnPrimary, { backgroundColor: fillTone(accentColor), flex: 1 }]} onPress={nextStep}>
             <Text style={styles.btnPrimaryText}>{mode === "m3u" ? t("login.connect") : "İleri"}</Text>
           </TVPressable>
         </View>
@@ -523,7 +525,7 @@ export default function Login() {
           <TVPressable style={styles.btnGhost} onPress={() => setStep("url")}>
             <Text style={styles.btnGhostText}>Geri</Text>
           </TVPressable>
-          <TVPressable style={[styles.btnPrimary, { backgroundColor: accentColor, flex: 1 }]} onPress={nextStep}>
+          <TVPressable style={[styles.btnPrimary, { backgroundColor: fillTone(accentColor), flex: 1 }]} onPress={nextStep}>
             <Text style={styles.btnPrimaryText}>{t("login.connect")}</Text>
           </TVPressable>
         </View>
@@ -654,13 +656,11 @@ function Input({ icon, label, ...props }: any) {
   );
 }
 
-// Focus ring follows the theme's accent color, except on accent-filled buttons where an
-// accent ring would be invisible - those get a white one. `focusStyle` adds per-button
-// extras (e.g. a background).
+// The same light as on every other button; wide ones don't grow.
 function TVPressable({ style, focusStyle, children, ...props }: any) {
   const [focused, setFocused] = useState(false);
   const { accentColor } = useTheme();
-  const ring = StyleSheet.flatten(style)?.backgroundColor === accentColor ? "#fff" : accentColor;
+  const filled = StyleSheet.flatten(style)?.backgroundColor === fillTone(accentColor);
   return (
     <Pressable
       {...props}
@@ -669,7 +669,7 @@ function TVPressable({ style, focusStyle, children, ...props }: any) {
       onBlur={(e) => { setFocused(false); props.onBlur && props.onBlur(e); }}
       style={[
         style, 
-        focused && { borderColor: ring, borderWidth: 2 },
+        focused && (filled ? { ...focusGrow(true), transform: [{ scale: 1.03 }] } : focusWash()),
         focused && focusStyle,
       ]}
     >

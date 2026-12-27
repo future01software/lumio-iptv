@@ -1,5 +1,7 @@
+import { fillTone } from "@/src/utils/color";
 import { useOnEnter } from "@/src/tv/enter-content";
-import { focusGrow } from "@/src/theme/focus";
+import { chosenChip, focusChip, focusGrow, focusWash } from "@/src/theme/focus";
+import { FocusFrame } from "@/src/components/PosterArt";
 import { clockText } from "@/src/utils/clock";
 import { CategoryMenu, ChannelMenu } from "@/src/tv/list-menus";
 import { arrangeGroups, useListPrefs } from "@/src/store/list-prefs-store";
@@ -544,7 +546,7 @@ export default function LiveTVDesktop() {
         <SideSearch value={search} onChange={setSearch} placeholder={t("live.search")} />
         <FocusPressable
           onPress={() => router.push("/multiview")}
-          style={({ focused }: any) => [tvSide.search, tvSide.button, focused && { backgroundColor: "rgba(255,255,255,0.14)" }]}
+          style={({ focused }: any) => [tvSide.search, tvSide.button, focused && focusWash()]}
           testID="live-multiview"
         >
           <Ionicons name="grid-outline" size={16} color="#fff" />
@@ -599,15 +601,17 @@ export default function LiveTVDesktop() {
             )}
             {previewChannel && (
               <FocusPressable
-                style={({ focused }: any) => [
-                  StyleSheet.absoluteFill,
-                  focused && { borderWidth: 3, borderColor: accentColor },
-                ]}
+                style={StyleSheet.absoluteFill}
                 onPress={() => openFullscreen(previewChannel)}
               >
-                <View style={styles.fullscreenIcon}>
-                  <Ionicons name="expand" size={24} color="#fff" />
-                </View>
+                {({ focused }: any) => (
+                  <>
+                    <FocusFrame visible={focused} round={0} />
+                    <View style={[styles.fullscreenIcon, focused && focusGrow()]}>
+                      <Ionicons name="expand" size={24} color="#fff" />
+                    </View>
+                  </>
+                )}
               </FocusPressable>
             )}
           </View>
@@ -672,8 +676,8 @@ export default function LiveTVDesktop() {
                               onPress={() => toggleReminder(previewChannel, previewNextProg)}
                               style={({ focused }: any) => [
                                 styles.remindBtn,
-                                on && { backgroundColor: accentColor, borderColor: accentColor },
-                                focused && focusGrow,
+                                on && chosenChip(),
+                                focused && focusChip(on),
                               ]}
                               testID="live-remind-next"
                             >
@@ -705,7 +709,7 @@ export default function LiveTVDesktop() {
                 <FocusPressable
                   key={offset}
                   onPress={() => { setDayOffset(offset); setTimeout(() => scrollGridTo(offset === 0 ? (((now - gridStart) / 60000) - 30) * PIXELS_PER_MINUTE : 18 * 60 * PIXELS_PER_MINUTE, false), 0); }}
-                  style={({ focused }: any) => [styles.dayChip, on && { backgroundColor: accentColor, borderColor: accentColor }, focused && focusGrow]}
+                  style={({ focused }: any) => [styles.dayChip, on && chosenChip(), focused && focusChip(on)]}
                   testID={`epg-day-${offset}`}
                 >
                   <Text style={[styles.dayChipText, on && { color: "#fff" }]}>{label}</Text>
@@ -714,16 +718,16 @@ export default function LiveTVDesktop() {
             })}
           </View>
           <View style={styles.hourNav}>
-            <FocusPressable onPress={() => scrollGridTo(gridScrollX.current - HOUR_STEP_PX)} style={({ focused }: any) => [styles.navBtn, focused && { borderColor: accentColor }]} testID="epg-back">
+            <FocusPressable onPress={() => scrollGridTo(gridScrollX.current - HOUR_STEP_PX)} style={({ focused }: any) => [styles.navBtn, focused && focusGrow()]} testID="epg-back">
               <Text style={styles.navBtnText}>{t("epg.back")}</Text>
             </FocusPressable>
-            <FocusPressable onPress={goToNow} style={({ focused }: any) => [styles.navBtn, { borderColor: accentColor }, focused && { backgroundColor: withAlpha(accentColor, 0.25) }]} testID="epg-now">
-              <Text style={[styles.navBtnText, { color: accentColor }]}>{t("epg.now")}</Text>
+            <FocusPressable onPress={goToNow} style={({ focused }: any) => [styles.navBtn, { borderColor: accentColor }, focused && focusGrow()]} testID="epg-now">
+              {({ focused }: any) => <Text style={[styles.navBtnText, { color: focused ? "#fff" : accentColor }]}>{t("epg.now")}</Text>}
             </FocusPressable>
-            <FocusPressable onPress={() => scrollGridTo(gridScrollX.current + HOUR_STEP_PX)} style={({ focused }: any) => [styles.navBtn, focused && { borderColor: accentColor }]} testID="epg-fwd">
+            <FocusPressable onPress={() => scrollGridTo(gridScrollX.current + HOUR_STEP_PX)} style={({ focused }: any) => [styles.navBtn, focused && focusGrow()]} testID="epg-fwd">
               <Text style={styles.navBtnText}>{t("epg.fwd")}</Text>
             </FocusPressable>
-            <FocusPressable onPress={() => (hasGuide || !IS_TIZEN ? setHideNoGuide((v) => !v) : tvToast("Bu listede yayın akışı yok"))} style={({ focused }: any) => [styles.navBtn, hideNoGuide && { backgroundColor: withAlpha(accentColor, 0.25), borderColor: accentColor }, focused && focusGrow]} testID="epg-hide-empty" accessibilityLabel={t("epg.hide_empty")}>
+            <FocusPressable onPress={() => (hasGuide || !IS_TIZEN ? setHideNoGuide((v) => !v) : tvToast("Bu listede yayın akışı yok"))} style={({ focused }: any) => [styles.navBtn, hideNoGuide && { backgroundColor: withAlpha(accentColor, 0.25), borderColor: accentColor }, focused && focusGrow()]} testID="epg-hide-empty" accessibilityLabel={t("epg.hide_empty")}>
               <Ionicons name={hideNoGuide ? "eye-off" : "eye-off-outline"} size={14} color="#fff" />
               {!compact && <Text style={styles.navBtnText}>{t("epg.hide_empty")}</Text>}
             </FocusPressable>
@@ -790,7 +794,7 @@ export default function LiveTVDesktop() {
             {currentTimeOffset > 0 && currentTimeOffset < TOTAL_WIDTH && (
               <>
                 <View style={[styles.currentTimeLine, { left: currentTimeOffset, backgroundColor: accentColor }]} pointerEvents="none" />
-                <View style={[styles.nowPill, { left: currentTimeOffset - 28, backgroundColor: accentColor }]} pointerEvents="none" testID="epg-now-pill">
+                <View style={[styles.nowPill, { left: currentTimeOffset - 28, backgroundColor: fillTone(accentColor) }]} pointerEvents="none" testID="epg-now-pill">
                   <Text style={styles.nowPillText}>{fmtClock(now)}</Text>
                 </View>
               </>
@@ -861,7 +865,7 @@ const ChannelRow = React.memo(function ChannelRow({
       style={({ focused }: any) => [
         styles.channelCell,
         isSelected && { backgroundColor: "rgba(255,255,255,0.05)" },
-        focused && { backgroundColor: "#303036", borderLeftColor: accentColor },
+        focused && { backgroundColor: colors.surfaceTertiary, borderLeftColor: accentColor },
       ]}
       hasTVPreferredFocus={claimed}
       onFocus={() => actions.current.cursor(index)}
@@ -879,7 +883,7 @@ const ChannelRow = React.memo(function ChannelRow({
             <ChannelAvatar name={item.name} logo={item.logo} imageStyle={styles.chLogo} textStyle={{ fontSize: tvText(15, 12) }} />
           </LightView>
           <LightText style={[styles.chNameText, isSelected && { fontWeight: "800" }]} numberOfLines={1} ellipsizeMode="tail">{cleanChannelName(item.name)}</LightText>
-          {isSelected && <View style={{ marginRight: 10 }}><PlayingBars color={accentColor} /></View>}
+          {isSelected && <View style={{ marginRight: 10 }}><PlayingBars color={focused ? "#fff" : accentColor} /></View>}
           {item.catchup && <Ionicons name="time-outline" size={14} color={colors.textMuted} style={{ marginRight: 4 }} />}
           {/* Android TV: as a button the heart would take the remote's focus from the channel; hold OK there. */}
           {IS_ANDROID_TV ? (
@@ -953,7 +957,7 @@ const GuideRow = React.memo(function GuideRow({
         return (
           <BlockTag
             key={`${p.start}-${idx}`}
-            style={onReveal && action ? ({ focused }: any) => [styles.progBlock, { left, width }, isPast && { opacity: canCatchup ? 0.7 : 0.45 }, isLive && { backgroundColor: "rgba(255,255,255,0.08)", borderColor: accentColor }, canCatchup && { borderColor: accentColor, borderStyle: "dashed" }, hasReminder && { backgroundColor: "rgba(255,255,255,0.06)" }, focused && { backgroundColor: "rgba(255,255,255,0.22)", opacity: 1 }] : [styles.progBlock, { left, width }, isPast && { opacity: canCatchup ? 0.7 : 0.45 }, isLive && { backgroundColor: "rgba(255,255,255,0.08)", borderColor: accentColor }, canCatchup && { borderColor: accentColor, borderStyle: "dashed" }, hasReminder && { backgroundColor: "rgba(255,255,255,0.06)" }]}
+            style={onReveal && action ? ({ focused }: any) => [styles.progBlock, { left, width }, isPast && { opacity: canCatchup ? 0.7 : 0.45 }, isLive && { backgroundColor: "rgba(255,255,255,0.08)", borderColor: accentColor }, canCatchup && { borderColor: accentColor, borderStyle: "dashed" }, hasReminder && { backgroundColor: "rgba(255,255,255,0.06)" }, focused && { ...focusWash(), opacity: 1 }] : [styles.progBlock, { left, width }, isPast && { opacity: canCatchup ? 0.7 : 0.45 }, isLive && { backgroundColor: "rgba(255,255,255,0.08)", borderColor: accentColor }, canCatchup && { borderColor: accentColor, borderStyle: "dashed" }, hasReminder && { backgroundColor: "rgba(255,255,255,0.06)" }]}
             {...(action ? { onPress: () => onProgramPress(channel, p, action) } : {})}
             {...(action && onReveal ? { onFocus: () => onReveal(left) } : {})}
           >

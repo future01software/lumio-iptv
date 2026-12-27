@@ -152,7 +152,7 @@ export function PlayerChannelsDrawer(props: Props) {
 // ---------------------------------------------------------------------------
 // Shared pieces
 
-const TV_SHADE = ["rgba(8,8,10,0.97)", "rgba(8,8,10,0.94)", "rgba(8,8,10,0.72)", "rgba(8,8,10,0)"] as const;
+const TV_SHADE = ["rgba(0,0,0,0.97)", "rgba(0,0,0,0.94)", "rgba(0,0,0,0.72)", "rgba(0,0,0,0)"] as const;
 
 /** The open category and how many channels it holds. */
 function PanelHead({ title, count }: { title: string; count: number }) {
@@ -263,7 +263,9 @@ const ChannelRow = React.memo(function ChannelRow({ item, index, selected, highl
         hovered && styles.rowHover,
       ]}
     >
-      {({ focused }: any) => (<>
+      {({ focused }: any) => {
+      const mark = focused || highlighted ? "#fff" : accentColor; // on the red row, small red signs would not show
+      return (<>
       {(focused || highlighted) && <RowLight color={accentColor} />}
       {(focused || highlighted) && <View style={[styles.rowMarker, { backgroundColor: accentColor }]} />}
       <View style={styles.rowLogo}>
@@ -279,13 +281,14 @@ const ChannelRow = React.memo(function ChannelRow({ item, index, selected, highl
         </Text>
         {now && (
             <View style={styles.track}>
-              <View style={[styles.fill, { width: `${Math.round(progressOf(now) * 100)}%`, backgroundColor: accentColor }]} />
+              <View style={[styles.fill, { width: `${Math.round(progressOf(now) * 100)}%`, backgroundColor: mark }]} />
             </View>
         )}
       </View>
-      {isFav && <Ionicons name="heart" size={14} color={accentColor} style={{ marginLeft: 6 }} />}
-      {selected && <PlayingBars color={accentColor} />}
-      </>)}
+      {isFav && <Ionicons name="heart" size={14} color={mark} style={{ marginLeft: 6 }} />}
+      {selected && <PlayingBars color={mark} />}
+      </>);
+      }}
     </FocusPressable>
   );
 });
@@ -523,10 +526,10 @@ const styles = StyleSheet.create({
   tvList: { width: 500, paddingHorizontal: 16 },
   tvInfo: { flex: 1, paddingHorizontal: 28 },
   tvHead: { color: "#fff", fontSize: tvText(26, 18), fontWeight: "800", marginTop: 28, marginBottom: 14, marginLeft: 12 },
-  tvProg: { color: "#E5E7EB", fontSize: tvText(18, 14), lineHeight: tvText(48, 28), marginLeft: 12 },
+  tvProg: { color: "#EBEBEB", fontSize: tvText(18, 14), lineHeight: tvText(48, 28), marginLeft: 12 },
   head: { flexDirection: "row", alignItems: "baseline", gap: 16, marginTop: tvSize(28, 4), marginBottom: tvSize(14, 8), marginHorizontal: tvSize(12, spacing.md) },
   headTitle: { flex: 1, color: "#fff", fontSize: tvText(26, 17), fontWeight: "800" },
-  headCount: { color: "#A3A9B3", fontSize: tvText(16, 12) },
+  headCount: { color: "#9CA3AF", fontSize: tvText(16, 12) },
   edgeTab: {
     position: "absolute",
     left: 0,
@@ -536,7 +539,7 @@ const styles = StyleSheet.create({
     height: 48,
     borderTopRightRadius: 14,
     borderBottomRightRadius: 14,
-    backgroundColor: "rgba(20,20,24,0.7)",
+    backgroundColor: "rgba(0,0,0,0.7)",
     alignItems: "center",
     justifyContent: "center",
     zIndex: 20,
@@ -589,7 +592,7 @@ const styles = StyleSheet.create({
   rowHover: { backgroundColor: "rgba(255,255,255,0.08)" },
   rowPlaying: { fontWeight: "800" },
   rowMarker: { position: "absolute", left: 0, top: 0, bottom: 0, width: tvSize(4, 3) },
-  rowNum: { color: "#A3A9B3", fontVariant: ["tabular-nums"] },
+  rowNum: { color: "#9CA3AF", fontVariant: ["tabular-nums"] },
   rowLogo: { width: tvSize(72, 54), height: tvSize(48, 36), borderRadius: radius.sm, marginRight: tvSize(16, 12), backgroundColor: TILE, overflow: "hidden" },
   logoImg: { width: "100%", height: "100%" },
   rowName: { color: "#fff", fontSize: tvText(20, 15), fontWeight: "600" },

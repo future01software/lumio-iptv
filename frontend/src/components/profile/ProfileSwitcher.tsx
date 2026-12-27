@@ -1,5 +1,7 @@
+import { focusWash } from "@/src/theme/focus";
 import React from "react";
-import { View, Text, StyleSheet, Pressable, Modal } from "react-native";
+import { View, Text, StyleSheet, Modal } from "react-native";
+import { FocusPressable as Pressable } from "@/src/components/FocusPressable";
 import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import Animated, { FadeIn } from "react-native-reanimated";
@@ -34,7 +36,7 @@ export function ProfileSwitcher({ visible, anchorLeft, onClose }: { visible: boo
                 style={({ focused, hovered }: any) => [
                   styles.item,
                   active && { backgroundColor: withAlpha(p.color, 0.18) },
-                  (focused || hovered) && !active && styles.itemHover,
+                  (focused || hovered) && focusWash(),
                 ]}
                 testID={`switcher-${p.id}`}
               >
@@ -56,7 +58,7 @@ export function ProfileSwitcher({ visible, anchorLeft, onClose }: { visible: boo
               onClose();
               router.push("/profiles");
             }}
-            style={({ focused, hovered }: any) => [styles.item, (focused || hovered) && styles.itemHover]}
+            style={({ focused, hovered }: any) => [styles.item, (focused || hovered) && focusWash()]}
           >
             <View style={styles.manageIcon}>
               <Ionicons name="people-outline" size={18} color="#fff" />
@@ -87,7 +89,6 @@ const styles = StyleSheet.create({
     elevation: 12,
   },
   item: { flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: 8, paddingVertical: 6, borderRadius: 12 },
-  itemHover: { backgroundColor: "rgba(255,255,255,0.07)" },
   name: { flex: 1, color: "rgba(255,255,255,0.8)", fontSize: font.base, fontWeight: "600" },
   divider: { height: 1, backgroundColor: "rgba(255,255,255,0.08)", marginVertical: spacing.xs, marginHorizontal: 6 },
   manageIcon: { width: 37, height: 37, borderRadius: 19, alignItems: "center", justifyContent: "center", backgroundColor: "rgba(255,255,255,0.08)" },

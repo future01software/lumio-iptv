@@ -1,3 +1,4 @@
+import { fillTone } from "@/src/utils/color";
 import React, { useState } from "react";
 import { Modal, View, Text, StyleSheet, Pressable, TouchableOpacity, TextInput, FlatList } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
@@ -76,7 +77,7 @@ export function AddToCollectionModal({ visible, item, onClose }: Props) {
             onSubmitEditing={handleCreate}
             testID="add-to-collection-new-name"
           />
-          <TouchableOpacity style={[styles.createBtn, { backgroundColor: accentColor }]} onPress={handleCreate} testID="add-to-collection-create">
+          <TouchableOpacity style={[styles.createBtn, { backgroundColor: fillTone(accentColor) }]} onPress={handleCreate} testID="add-to-collection-create">
             <Ionicons name="add" size={22} color="#000" />
           </TouchableOpacity>
         </View>

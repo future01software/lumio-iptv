@@ -1,3 +1,5 @@
+import { fillTone } from "@/src/utils/color";
+import { focusGrow } from "@/src/theme/focus";
 import React, { useDeferredValue, useEffect, useMemo, useState } from "react";
 import { View, Text, StyleSheet, TouchableOpacity, TextInput, Platform, Pressable } from "react-native";
 import { FlashList } from "@shopify/flash-list";
@@ -30,8 +32,8 @@ function CategoryChip({ g, activeGroup, setGroup, onHold, t, accentColor, ALL, F
       onBlur={() => setFocused(false)}
       style={[
         styles.chip,
-        activeGroup === g && { backgroundColor: accentColor, borderColor: accentColor },
-        focused && { borderColor: accentColor, borderWidth: 2, transform: [{ scale: 1.05 }] }
+        activeGroup === g && { backgroundColor: fillTone(accentColor), borderColor: fillTone(accentColor) },
+        focused && focusGrow(activeGroup === g)
       ]}
       onPress={() => setGroup(g)}
       onLongPress={() => g !== ALL && g !== FAVS && onHold(g)}

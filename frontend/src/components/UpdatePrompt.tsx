@@ -1,6 +1,8 @@
+import { fillTone } from "@/src/utils/color";
 import { focusGrow } from "@/src/theme/focus";
 import React from "react";
 import { View, Text, StyleSheet, Platform } from "react-native";
+import { usePathname } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 
 import { useUpdates } from "@/src/store/update-store";
@@ -21,8 +23,10 @@ export function UpdatePrompt() {
   const install = useUpdates((s) => s.install);
   const dismiss = useUpdates((s) => s.dismiss);
 
+  const watching = usePathname() === "/player"; // it waits until the film is over
+
   const visible =
-    !dismissed && !!manifest && (status === "available" || status === "downloading" || status === "ready" || (status === "error" && progress > 0));
+    !watching && !dismissed && !!manifest && (status === "available" || status === "downloading" || status === "ready" || (status === "error" && progress > 0));
   if (!visible || !manifest) return null;
 
   const downloading = status === "downloading";
@@ -58,7 +62,7 @@ export function UpdatePrompt() {
           <View style={styles.actions}>
             <FocusPressable
               onPress={dismiss}
-              style={({ focused }: any) => [styles.btn, styles.btnGhost, focused && styles.btnFocused]}
+              style={({ focused }: any) => [styles.btn, styles.btnGhost, focused && focusGrow()]}
               testID="update-later"
             >
               <Text style={styles.btnGhostText}>Sonra</Text>
@@ -66,7 +70,7 @@ export function UpdatePrompt() {
             <FocusPressable
               hasTVPreferredFocus={Platform.isTV}
               onPress={() => (status === "error" && progress >= 1 ? install() : download())}
-              style={({ focused }: any) => [styles.btn, { backgroundColor: accentColor }, focused && styles.btnFocused]}
+              style={({ focused }: any) => [styles.btn, { backgroundColor: fillTone(accentColor) }, focused && focusGrow(true)]}
               testID="update-now"
             >
               <Text style={styles.btnText}>{status === "error" ? "Tekrar dene" : "Şimdi güncelle"}</Text>
@@ -104,7 +108,6 @@ const styles = StyleSheet.create({
   fill: { height: "100%", borderRadius: 3 },
   actions: { flexDirection: "row", justifyContent: "flex-end", gap: spacing.sm },
   btn: { paddingVertical: 10, paddingHorizontal: spacing.lg, borderRadius: radius.pill, borderWidth: 2, borderColor: "transparent" },
-  btnFocused: focusGrow,
   btnGhost: { backgroundColor: "rgba(255,255,255,0.08)" },
   btnText: { color: "#fff", fontWeight: "700", fontSize: font.base },
   btnGhostText: { color: colors.onSurface, fontWeight: "600", fontSize: font.base },

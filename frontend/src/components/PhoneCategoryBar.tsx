@@ -1,3 +1,4 @@
+import { fillTone } from "@/src/utils/color";
 import React from "react";
 import { View, Text, TextInput, Pressable, ScrollView, StyleSheet } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
@@ -72,7 +73,7 @@ export function PhoneCategoryBar({
               key={g}
               onPress={() => onGroup(g)}
               onLongPress={() => onHold?.(g)}
-              style={[styles.chip, active && { backgroundColor: accentColor, borderColor: accentColor }]}
+              style={[styles.chip, active && { backgroundColor: fillTone(accentColor), borderColor: fillTone(accentColor) }]}
             >
               <Text style={[styles.chipText, active && styles.chipTextActive]} numberOfLines={1}>
                 {g === allKey ? allLabel : prettyGroup(g)}

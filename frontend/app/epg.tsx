@@ -11,7 +11,7 @@ import { tvHeader, tvTitle } from "@/src/tv/page";
 import { useIPTV, getEpgNow } from "@/src/store/iptv-store";
 import { colors, spacing, radius, font } from "@/src/theme/tokens";
 import { useTheme } from "@/src/store/theme-store";
-import { withAlpha } from "@/src/utils/color";
+import { fillTone, withAlpha } from "@/src/utils/color";
 import { useReminders, reminderId } from "@/src/store/reminders-store";
 import { clockText } from "@/src/utils/clock";
 import { usePlayerSettings } from "@/src/store/player-settings-store";
@@ -66,7 +66,7 @@ export default function EPG() {
         <View style={styles.empty}>
           <Ionicons name="information-circle-outline" size={48} color={colors.textMuted} />
           <Text style={styles.emptyText}>Yayın akışı kanallarınla eşleşmedi.</Text>
-          <TouchableOpacity style={[styles.btn, { backgroundColor: accentColor }]} onPress={() => loadEPG()}><Text style={styles.btnText}>Tekrar Dene</Text></TouchableOpacity>
+          <TouchableOpacity style={[styles.btn, { backgroundColor: fillTone(accentColor) }]} onPress={() => loadEPG()}><Text style={styles.btnText}>Tekrar Dene</Text></TouchableOpacity>
         </View>
       ) : (
         <FlashList
@@ -128,7 +128,7 @@ function EPGRow({ item, epgByChannel, router, pushRecent }: any) {
                 : {
                     onPress: () => toggleReminder(item, p),
                     testID: `epg-remind-${item.id}-${idx}`,
-                    style: ({ focused }: any) => [cardStyle, focused && focusWash],
+                    style: ({ focused }: any) => [cardStyle, focused && focusWash()],
                   })}
             >
               <View style={styles.timeRow}>

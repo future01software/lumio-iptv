@@ -1,3 +1,4 @@
+import { fillTone } from "@/src/utils/color";
 import { focusGrow } from "@/src/theme/focus";
 import { tvFocus } from "@/src/tv/tv-focus";
 import React, { useEffect } from "react";
@@ -80,14 +81,14 @@ export function ReminderBanner() {
           <FocusPressable
             hasTVPreferredFocus={Platform.isTV} {...tvFocus(true)}
             onPress={() => watch(r)}
-            style={({ focused }: any) => [styles.btn, { backgroundColor: accentColor }, focused && styles.btnFocused]}
+            style={({ focused }: any) => [styles.btn, { backgroundColor: fillTone(accentColor) }, focused && focusGrow(true)]}
             testID="reminder-watch"
           >
             <Text style={styles.btnText}>İzle</Text>
           </FocusPressable>
           <FocusPressable
             onPress={() => dismissDue(r.id)}
-            style={({ focused }: any) => [styles.btn, styles.btnGhost, focused && styles.btnFocused]}
+            style={({ focused }: any) => [styles.btn, styles.btnGhost, focused && focusGrow()]}
             testID="reminder-dismiss"
           >
             <Text style={styles.btnGhostText}>Kapat</Text>
@@ -122,7 +123,6 @@ const styles = StyleSheet.create({
   meta: { color: colors.textMuted, fontSize: font.sm, marginTop: 1 },
   actions: { gap: 6 },
   btn: { paddingVertical: 7, paddingHorizontal: spacing.md, borderRadius: radius.pill, alignItems: "center", borderWidth: 2, borderColor: "transparent" },
-  btnFocused: focusGrow,
   btnGhost: { backgroundColor: "rgba(255,255,255,0.08)" },
   btnText: { color: "#fff", fontWeight: "700", fontSize: font.sm },
   btnGhostText: { color: colors.onSurface, fontWeight: "600", fontSize: font.sm },

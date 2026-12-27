@@ -6,6 +6,9 @@ import { TV_LIST_CSS } from "@/src/tv/list-engine";
 import { installInstantHistory } from "@/src/tv/instant-history";
 import { Alert, BackHandler, Platform, ToastAndroid } from "react-native";
 import { router } from "expo-router";
+import { useTheme } from "@/src/store/theme-store";
+import { ROW_TONE } from "@/src/theme/focus";
+import { fillTone, withAlpha } from "@/src/utils/color";
 import { IS_TIZEN } from "@/src/tv/is-tizen";
 import { leavePane, startSpatialNav } from "@/src/tv/spatial-nav";
 
@@ -80,9 +83,13 @@ if (IS_TIZEN && typeof window !== "undefined") {
   css.textContent = `
     *:focus { outline: none !important; }
     [data-tvmark] { border-color: transparent !important; }
-    [data-tvmark="grow"] { transform: scale(1.08) !important; z-index: 2; box-shadow: inset 0 0 0 200px rgba(255,255,255,0.2) !important; }
-    [data-tvmark="wash"] { box-shadow: inset 0 0 0 200px rgba(255,255,255,0.16) !important; }
-    [data-tvmark="icon"] { border-radius: 50% !important; background-color: rgba(255,255,255,0.22) !important; box-shadow: 0 0 0 9px rgba(255,255,255,0.22) !important; }
+    [data-tvmark="grow"] { transform: scale(1.08) !important; z-index: 2; }
+    [data-tvmark="grow"]:not([data-tvfilled]) { background-color: var(--tv-fill) !important; }
+    [data-tvmark="grow"] [dir] { color: #fff !important; }
+    [data-tvmark="wash"]:not([data-tvfilled]), [data-tvmark="lit"] { background-color: var(--tv-row) !important; }
+    [data-tvmark="grow"][data-tvfilled], [data-tvmark="wash"][data-tvfilled] { box-shadow: inset 0 0 0 200px rgba(255,255,255,0.2) !important; }
+    [data-tvmark="icon"] { border-radius: 50% !important; background-color: var(--tv-fill) !important; box-shadow: 0 0 0 9px var(--tv-fill) !important; }
+    [data-tvmark="card"] { transform: scale(1.08) !important; z-index: 2; }
     [data-tvmark="pick"] { transform: scale(1.3) !important; z-index: 2; }
     [data-tvown] > * { transition: transform 160ms ease-out; }
     [data-tvmark="own"] > * { transform: scale(1.18) !important; }
@@ -91,14 +98,20 @@ if (IS_TIZEN && typeof window !== "undefined") {
     [data-tvdim]:focus-within > [data-tvmark], [data-tvdim]:focus-within > [data-tvdimself]:focus-within { opacity: 1; }
     /* The menu on the left marks its own row with the accent colour. */
     #tv-rail [data-tvmark] { box-shadow: none !important; transform: none !important; }
-    [data-tvmark="lit"] { background-color: rgba(255,255,255,0.14) !important; }
     /* Tabs behind the open one stay mounted; don't lay out or paint them. */
     [style*="z-index: -1"] > [aria-hidden="true"] { content-visibility: hidden; }
     /* Blur is two thirds of the drawing time on these TVs: show artwork dimmed instead,
        and give the player's glass panels a plain dark background. */
     img[style*="blur("] { filter: none !important; opacity: 0.5 !important; }
-    [style*="backdrop-filter"] { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; background-color: rgba(18,18,20,0.94) !important; }
+    [style*="backdrop-filter"] { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; background-color: rgba(10,10,10,0.95) !important; }
     ::-webkit-scrollbar { display: none; }` + TV_LIST_CSS;
   document.head.appendChild(css);
+  // The tones of the chosen thing (src/theme/focus.ts) in the accent colour of the settings.
+  const paint = (accent: string) => {
+    document.documentElement.style.setProperty("--tv-fill", fillTone(accent));
+    document.documentElement.style.setProperty("--tv-row", withAlpha(accent, ROW_TONE));
+  };
+  paint(useTheme.getState().accentColor);
+  useTheme.subscribe((s) => paint(s.accentColor));
   startSpatialNav();
 }

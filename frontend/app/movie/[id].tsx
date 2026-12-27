@@ -1,3 +1,4 @@
+import { fillTone } from "@/src/utils/color";
 import { focusGrow } from "@/src/theme/focus";
 import React, { useMemo } from "react";
 import { View, Text, StyleSheet, ScrollView, TouchableOpacity, FlatList, Dimensions, Pressable, ActivityIndicator, Platform } from "react-native";
@@ -17,7 +18,7 @@ import { cleanIPTVName } from "@/src/utils/clean-name";
 import { searchMovie, getMovieTrailer, TMDBMovie, getImageUrl } from "@/src/utils/tmdb";
 import { TrailerModal } from "@/src/components/TrailerModal";
 import { AddToCollectionModal } from "@/src/components/AddToCollectionModal";
-import { PosterArt } from "@/src/components/PosterArt";
+import { FocusFrame, POSTER_GROW, POSTER_RADIUS, PosterArt } from "@/src/components/PosterArt";
 
 const { width, height } = Dimensions.get("window");
 
@@ -132,7 +133,7 @@ export default function MovieDetail() {
               testID="movie-back"
               style={[
                 { width: 80, height: 80, alignItems: "center", justifyContent: "center" },
-                backFocused && { backgroundColor: "rgba(255,255,255,0.1)", borderRadius: 40 }
+                backFocused && { borderRadius: 40, ...focusGrow() }
               ]}
             >
               <Ionicons name="chevron-back" size={36} color="#fff" style={{ marginLeft: 8 }} />
@@ -145,7 +146,7 @@ export default function MovieDetail() {
                 testID="movie-watchlist"
                 style={[
                   { width: 50, height: 50, borderRadius: 25, alignItems: "center", justifyContent: "center" },
-                  watchFocused && { backgroundColor: "rgba(255,255,255,0.2)" }
+                  watchFocused && focusGrow()
                 ]}
               >
                 <Ionicons name={watchlists[movie.id] ? "bookmark" : "bookmark-outline"} size={28} color={watchlists[movie.id] ? accentColor : "#fff"} />
@@ -157,7 +158,7 @@ export default function MovieDetail() {
                 testID="movie-favorite"
                 style={[
                   { width: 50, height: 50, borderRadius: 25, alignItems: "center", justifyContent: "center" },
-                  favFocused && { backgroundColor: "rgba(255,255,255,0.2)" }
+                  favFocused && focusGrow()
                 ]}
               >
                 <Ionicons name={isFav ? "heart" : "heart-outline"} size={28} color={isFav ? accentColor : "#fff"} />
@@ -169,7 +170,7 @@ export default function MovieDetail() {
                 testID="movie-add-to-collection"
                 style={[
                   { width: 50, height: 50, borderRadius: 25, alignItems: "center", justifyContent: "center" },
-                  collFocused && { backgroundColor: "rgba(255,255,255,0.2)" }
+                  collFocused && focusGrow()
                 ]}
               >
                 <Ionicons name="folder-outline" size={26} color="#fff" />
@@ -206,9 +207,9 @@ export default function MovieDetail() {
             <Pressable
               style={[
                 styles.playBtn,
-                { backgroundColor: accentColor },
+                { backgroundColor: fillTone(accentColor) },
                 isTVStyle && { paddingHorizontal: 40 },
-                playFocused && focusGrow
+                playFocused && focusGrow(true)
               ]}
               onFocus={() => setPlayFocused(true)}
               onBlur={() => setPlayFocused(false)}
@@ -223,7 +224,7 @@ export default function MovieDetail() {
 
             {!!trailerKey && (
               <Pressable
-                style={[styles.trailerBtn, trailerFocused && styles.btnFocused]}
+                style={[styles.trailerBtn, trailerFocused && focusGrow()]}
                 onFocus={() => setTrailerFocused(true)}
                 onBlur={() => setTrailerFocused(false)}
                 onPress={() => setShowTrailer(true)}
@@ -287,14 +288,13 @@ export default function MovieDetail() {
 
 const SimilarCard = React.memo(SimilarMovieCard);
 function SimilarMovieCard({ item, router, POSTER_W }: any) {
-  const { accentColor } = useTheme();
   const [focused, setFocused] = React.useState(false);
   return (
     <View style={{ width: POSTER_W }}>
       <Pressable
         style={[
-          { borderRadius: radius.md, borderWidth: 3, borderColor: "transparent", padding: 2 },
-          focused && { borderColor: accentColor }
+          { borderRadius: POSTER_RADIUS, margin: 5 },
+          focused && { transform: [{ scale: POSTER_GROW }] }
         ]}
         onFocus={() => setFocused(true)}
         onBlur={() => setFocused(false)}
@@ -302,7 +302,8 @@ function SimilarMovieCard({ item, router, POSTER_W }: any) {
         testID={`similar-${item.id}`}
         focusable={true}
       >
-        <PosterArt uri={item.logo} title={cleanIPTVName(item.name)} contentFit="contain" recyclingKey={item.id} style={{ height: POSTER_W * 1.5 }} />
+        <PosterArt uri={item.logo} title={cleanIPTVName(item.name)} recyclingKey={item.id} style={{ height: POSTER_W * 1.5 }} />
+        <FocusFrame visible={focused} />
       </Pressable>
       <Text style={[styles.posterName, { paddingHorizontal: 4 }]} numberOfLines={2}>{cleanIPTVName(item.name)}</Text>
     </View>
@@ -332,7 +333,7 @@ function DownloadActionRow({ item, accentColor, isTVStyle, onDownload, onPause, 
         style={[
           styles.dlBtn, 
           isTVStyle && { paddingHorizontal: 32 },
-          dlFocused && styles.btnFocused
+          dlFocused && focusGrow()
         ]} 
         onPress={onDownload} 
         onFocus={() => setDlFocused(true)}
@@ -385,7 +386,6 @@ const styles = StyleSheet.create({
   similar: { paddingHorizontal: spacing.lg },
   similarTV: { paddingHorizontal: 56 },
   actionRow: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: spacing.md, marginTop: spacing.xl },
-  btnFocused: focusGrow,
   title: { color: colors.onSurface, fontSize: font.xxxl, fontWeight: "800", letterSpacing: -0.5 },
   metaRow: { flexDirection: "row", flexWrap: "wrap", gap: spacing.sm, marginTop: spacing.md },
   pill: { backgroundColor: "rgba(255,255,255,0.1)", borderRadius: radius.pill, paddingHorizontal: spacing.md, paddingVertical: 4 },

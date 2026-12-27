@@ -1,3 +1,4 @@
+import { fillTone } from "@/src/utils/color";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { FlatList, StyleSheet, Text, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
@@ -135,7 +136,7 @@ export function LiveInfoBar({ channel, channels, group, start, accentColor, isPl
                 stayOpen();
                 item.onPress();
               }}
-              style={({ focused }: any) => [styles.card, focused && styles.cardOn]}
+              style={({ focused }: any) => [styles.card, focused && [styles.cardOn, { backgroundColor: fillTone(accentColor) }]]}
               testID={item.testID}
             >
               {({ focused }: any) => (
@@ -144,17 +145,16 @@ export function LiveInfoBar({ channel, channels, group, start, accentColor, isPl
                     {item.channel ? (
                       <ChannelAvatar name={item.channel.name} logo={item.channel.logo} imageStyle={CARD} textStyle={{ fontSize: tvText(20, 16) }} />
                     ) : (
-                      <Ionicons name={item.icon} size={38} color={item.tint || "#fff"} />
+                      <Ionicons name={item.icon} size={38} color={(!focused && item.tint) || "#fff"} />
                     )}
                   </View>
                   <Text style={[styles.label, focused && { color: "#fff" }]} numberOfLines={1}>{item.label}</Text>
-                  {focused && <View style={[styles.foot, { backgroundColor: accentColor }]} />}
                 </>
               )}
             </FocusPressable>
           )}
         />
-        <Ionicons style={{ alignSelf: "center" }} name={row === "channels" ? "chevron-down" : "chevron-up"} size={22} color="#C4C8CE" />
+        <Ionicons style={{ alignSelf: "center" }} name={row === "channels" ? "chevron-down" : "chevron-up"} size={22} color="#D4D4D4" />
       </LinearGradient>
     </View>
   );
@@ -171,13 +171,12 @@ const styles = StyleSheet.create({
   info: { flexDirection: "row", alignItems: "center", minHeight: 104, paddingHorizontal: 56 },
   logoBox: { width: 120, height: 90, marginRight: 28, borderRadius: 10, overflow: "hidden", alignItems: "center", justifyContent: "center" },
   title: { color: "#fff", fontSize: tvText(28, 22), fontWeight: "800" },
-  line: { color: "#D4D7DC", fontSize: tvText(18, 14), lineHeight: tvText(30, 22) },
+  line: { color: "#D4D4D4", fontSize: tvText(18, 14), lineHeight: tvText(30, 22) },
   track: { height: 4, marginHorizontal: 56, marginTop: 16, marginBottom: 14, borderRadius: 2, overflow: "hidden", backgroundColor: "rgba(255,255,255,0.22)" },
   row: { paddingHorizontal: 56, paddingVertical: 8 },
   centered: { flexGrow: 1, justifyContent: "center" },
-  card: { width: CARD_W, height: 122, marginRight: GAP, padding: 10, borderRadius: 12, overflow: "hidden", alignItems: "center", justifyContent: "space-between", backgroundColor: "rgba(52,54,60,0.88)" },
-  cardOn: { backgroundColor: "rgb(98,101,110)", transform: [{ scale: 1.05 }] },
+  card: { width: CARD_W, height: 122, marginRight: GAP, padding: 10, borderRadius: 12, overflow: "hidden", alignItems: "center", justifyContent: "space-between", backgroundColor: "rgba(255,255,255,0.10)" },
+  cardOn: { transform: [{ scale: 1.06 }] },
   pic: { width: 120, height: 66, borderRadius: 6, overflow: "hidden", alignItems: "center", justifyContent: "center" },
-  label: { color: "#D4D7DC", fontSize: tvText(15, 13), fontWeight: "600" },
-  foot: { position: "absolute", left: 14, right: 14, bottom: 0, height: 4, borderRadius: 2 },
+  label: { color: "#D4D4D4", fontSize: tvText(15, 13), fontWeight: "600" },
 });

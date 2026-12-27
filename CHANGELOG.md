@@ -1,5 +1,20 @@
 # Yenilikler / What's new
 
+## 1.3.4
+
+- **Tek görünüm:** kumandanın üstünde olduğu yer her ekranda aynı biçimde belli. Düğmeler tema
+  rengiyle dolar, liste satırları koyu tonunu alır, afişler büyür ve çevresine ince bir çizgi gelir.
+- **Yeni oynatıcı:** film adı, kalan süre ve bitiş saati, kalın ilerleme çubuğu, canlı TV'deki alt
+  şeritle aynı düğmeler. Ses, altyazı ve bölüm panelleri de yenilendi.
+- Android TV: profil, PIN, bölüm ve ayar ekranlarında seçili yer artık görünüyor.
+- Altın ve Limon gibi açık tema renklerinde düğme yazıları okunuyor.
+- Güncelleme penceresi izlerken film üstüne çıkmıyor.
+
+### In short (English)
+- One look for the chosen item on every screen, in the theme colour.
+- A new player with larger buttons, the time left and when the film ends.
+- Android TV: the chosen item now shows on the profile, PIN, episode and settings screens.
+
 ## 1.3.3
 
 - **Film ve dizilerde ileri/geri sarma:** sağ ve sol tuş her basışta 10 saniye atlar, basılı tutunca

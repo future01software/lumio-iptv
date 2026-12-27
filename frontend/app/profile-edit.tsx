@@ -4,10 +4,11 @@ import { IS_TIZEN } from "@/src/tv/is-tizen";
 import { tvData } from "@/src/tv/page";
 import { tvSide } from "@/src/tv/side";
 import { ON_TV, tvSize } from "@/src/tv/tv-size";
-import { focusGrow } from "@/src/theme/focus";
+import { focusGrow, focusWash } from "@/src/theme/focus";
 import { BackButton } from "@/src/components/BackButton";
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { View, Text, StyleSheet, Pressable, ScrollView, TextInput, Switch, useWindowDimensions } from "react-native";
+import { View, Text, StyleSheet, ScrollView, TextInput, Switch, useWindowDimensions } from "react-native";
+import { FocusPressable as Pressable } from "@/src/components/FocusPressable";
 import { Ionicons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
 import { useLocalSearchParams, useRouter } from "expo-router";
@@ -310,7 +311,7 @@ export default function ProfileEdit() {
                   style={({ focused, hovered }: any) => [
                     styles.segmentItem,
                     avatarMode === mode && { backgroundColor: withAlpha(color, 0.3) },
-                    (focused || hovered) && focusGrow,
+                    (focused || hovered) && focusGrow(),
                   ]}
                 >
                   <Text style={[styles.segmentText, avatarMode === mode && { color: "#fff" }]}>{label}</Text>
@@ -328,7 +329,7 @@ export default function ProfileEdit() {
                       style={({ focused, hovered }: any) => [
                         styles.styleChip,
                         charStyle === st.id && { backgroundColor: withAlpha(color, 0.3), borderColor: color },
-                        (focused || hovered) && charStyle !== st.id && { borderColor: "rgba(255,255,255,0.5)" },
+                        (focused || hovered) && focusGrow(),
                       ]}
                       testID={`avatar-style-${st.id}`}
                     >
@@ -349,7 +350,7 @@ export default function ProfileEdit() {
                             style={({ focused, hovered }: any) => [
                               styles.charCell,
                               selected && { borderColor: color, backgroundColor: withAlpha(color, 0.18) },
-                              (focused || hovered) && !selected && { borderColor: "rgba(255,255,255,0.5)" },
+                              (focused || hovered) && focusGrow(),
                             ]}
                           >
                             <ProfileAvatar avatar={makeBundledAvatarId(id)} color={color} size={54} />
@@ -367,7 +368,7 @@ export default function ProfileEdit() {
                             style={({ focused, hovered }: any) => [
                               styles.charCell,
                               selected && { borderColor: color, backgroundColor: withAlpha(color, 0.18) },
-                              (focused || hovered) && !selected && { borderColor: "rgba(255,255,255,0.5)" },
+                              (focused || hovered) && focusGrow(),
                             ]}
                           >
                             <ProfileAvatar avatar={makeAvatarId(charStyle as AvatarStyleId, seed)} color={color} size={54} />
@@ -398,7 +399,7 @@ export default function ProfileEdit() {
                     style={({ focused, hovered }: any) => [
                       styles.emojiCell,
                       emoji === e && { backgroundColor: withAlpha(color, 0.3), borderColor: color },
-                      (focused || hovered) && emoji !== e && { borderColor: "rgba(255,255,255,0.5)" },
+                      (focused || hovered) && focusGrow(),
                     ]}
                   >
                     <Text style={styles.emojiText}>{e}</Text>
@@ -440,7 +441,7 @@ export default function ProfileEdit() {
                     styles.swatch,
                     { backgroundColor: c },
                     color === c && !IS_TIZEN && { transform: [{ scale: 1.2 }] },
-                    (focused || hovered) && color !== c && { borderColor: "rgba(255,255,255,0.6)" },
+                    (focused || hovered) && { transform: [{ scale: 1.25 }] },
                   ]}
                 >
                   {color === c && <Ionicons name="checkmark" size={18} color="#fff" />}
@@ -469,7 +470,7 @@ export default function ProfileEdit() {
                       key={k}
                       onPress={() => setKeywords(keywords.filter((x) => x !== k))}
                       focusable
-                      style={({ focused, hovered }: any) => [styles.chip, (focused || hovered) && { borderColor: colors.error }]}
+                      style={({ focused, hovered }: any) => [styles.chip, (focused || hovered) && focusGrow()]}
                     >
                       <Text style={styles.chipText}>{k}</Text>
                       <Ionicons name="close" size={14} color={colors.textMuted} />
@@ -559,7 +560,7 @@ export default function ProfileEdit() {
               onPress={isNew ? save : () => router.back()}
               disabled={saving}
               focusable
-              style={({ focused, hovered }: any) => [styles.saveBtn, { backgroundColor: color }, (focused || hovered) && focusGrow]}
+              style={({ focused, hovered }: any) => [styles.saveBtn, { backgroundColor: color }, (focused || hovered) && focusGrow(true)]}
               testID="profile-save"
             >
               <Text style={styles.saveText}>{saving ? "Kaydediliyor…" : isNew ? "Oluştur" : "Bitti"}</Text>
@@ -625,7 +626,7 @@ function ActionButton({
       style={({ focused, hovered }: any) => [
         styles.actionBtn,
         danger && { borderColor: withAlpha(colors.error, 0.5) },
-        (focused || hovered) && { backgroundColor: danger ? withAlpha(colors.error, 0.15) : "rgba(255,255,255,0.2)", borderColor: danger ? colors.error : "transparent" },
+        (focused || hovered) && focusWash(),
       ]}
     >
       <Ionicons name={icon} size={18} color={danger ? colors.error : "#fff"} />

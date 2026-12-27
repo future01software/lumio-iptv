@@ -1,11 +1,13 @@
-import { focusGrow } from "@/src/theme/focus";
+import { chosenChip, focusChip, focusGrow, focusWash } from "@/src/theme/focus";
+import { tvText } from "@/src/tv/tv-size";
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { View, Text, StyleSheet, Pressable, FlatList, ScrollView, Platform } from "react-native";
+import { View, Text, StyleSheet, FlatList, ScrollView, Platform } from "react-native";
 import { BlurView } from "expo-blur";
 import { Image } from "expo-image";
 import { Ionicons } from "@expo/vector-icons";
 import { SafeAreaView } from "react-native-safe-area-context";
 
+import { FocusPressable as Pressable } from "@/src/components/FocusPressable";
 import { glassPanel } from "./styles";
 import { spacing, font, radius } from "@/src/theme/tokens";
 import type { SeriesEpisode } from "@/src/types/iptv";
@@ -44,12 +46,12 @@ export function PlayerEpisodesPanel({ open, onClose, episodes, currentId, progre
 
   return (
     <View style={styles.overlay} pointerEvents="box-none">
-      <Pressable style={styles.backdrop} onPress={onClose} />
+      <Pressable style={styles.backdrop} onPress={onClose} focusable={false} />
       <SafeAreaView edges={["top", "bottom"]} style={styles.panel} {...({ dataSet: { tvscope: "1" } } as any)}>
         <BlurView intensity={glassPanel.blurIntensity} tint={glassPanel.blurTint} style={StyleSheet.absoluteFillObject} />
         <View style={styles.header}>
           <Text style={styles.headerTitle}>Bölümler</Text>
-          <Pressable onPress={onClose} hitSlop={10} focusable testID="episodes-close">
+          <Pressable onPress={onClose} hitSlop={10} focusable testID="episodes-close" style={({ focused, hovered }: any) => [styles.close, (focused || hovered) && focusGrow()]}>
             <Ionicons name="close" size={22} color="#fff" />
           </Pressable>
         </View>
@@ -63,8 +65,8 @@ export function PlayerEpisodesPanel({ open, onClose, episodes, currentId, progre
                 focusable
                 style={({ focused, hovered }: any) => [
                   styles.seasonChip,
-                  s === season && { backgroundColor: accentColor },
-                  (focused || hovered) && focusGrow,
+                  s === season && chosenChip(),
+                  (focused || hovered) && focusChip(s === season),
                 ]}
               >
                 <Text style={[styles.seasonText, s === season && { color: "#fff" }]}>Sezon {s}</Text>
@@ -92,15 +94,16 @@ export function PlayerEpisodesPanel({ open, onClose, episodes, currentId, progre
                 focusable
                 // @ts-ignore - TV only
                 hasTVPreferredFocus={Platform.isTV && isCurrent}
-                {...(isCurrent ? ({ dataSet: { tvfocus: "1" } } as any) : null)}
+                {...({ dataSet: { tvself: "1", ...(isCurrent ? { tvfocus: "1" } : null) } } as any)}
                 onPress={() => onSelect(item)}
                 style={({ focused, hovered }: any) => [
                   styles.row,
                   isCurrent && { backgroundColor: "rgba(255,255,255,0.1)" },
-                  (focused || hovered) && { borderColor: accentColor, backgroundColor: "rgba(255,255,255,0.14)" },
+                  (focused || hovered) && focusWash(),
                 ]}
                 testID={`episode-${item.id}`}
               >
+                {({ focused, hovered }: any) => (<>
                 <View style={styles.thumb}>
                   {item.logo || fallbackLogo ? (
                     <Image source={{ uri: item.logo || fallbackLogo }} style={StyleSheet.absoluteFill} contentFit="cover" cachePolicy="memory-disk" />
@@ -119,7 +122,7 @@ export function PlayerEpisodesPanel({ open, onClose, episodes, currentId, progre
                   )}
                 </View>
                 <View style={{ flex: 1, gap: 2 }}>
-                  <Text style={[styles.epNum, isCurrent && { color: accentColor }]}>
+                  <Text style={[styles.epNum, isCurrent && { color: focused || hovered ? "#fff" : accentColor }]}>
                     {isCurrent ? "OYNATILIYOR · " : ""}B{item.episode}
                   </Text>
                   <Text style={styles.epTitle} numberOfLines={2}>
@@ -127,6 +130,7 @@ export function PlayerEpisodesPanel({ open, onClose, episodes, currentId, progre
                   </Text>
                 </View>
                 {watched && <Ionicons name="checkmark-circle" size={18} color={accentColor} />}
+                </>)}
               </Pressable>
             );
           }}
@@ -139,7 +143,8 @@ export function PlayerEpisodesPanel({ open, onClose, episodes, currentId, progre
 const styles = StyleSheet.create({
   overlay: { ...StyleSheet.absoluteFillObject, flexDirection: "row", justifyContent: "flex-end", zIndex: 30 },
   backdrop: { flex: 1 },
-  panel: { width: 400, maxWidth: "90%", height: "100%", overflow: "hidden", borderLeftWidth: 1, borderLeftColor: "rgba(255,255,255,0.12)" },
+  close: { padding: 6, borderRadius: 20 },
+  panel: { width: 400, maxWidth: "90%", height: "100%", overflow: "hidden", borderLeftWidth: 1, borderLeftColor: "rgba(255,255,255,0.08)" },
   header: {
     flexDirection: "row",
     justifyContent: "space-between",
@@ -148,7 +153,7 @@ const styles = StyleSheet.create({
     borderBottomWidth: 1,
     borderBottomColor: "rgba(255,255,255,0.1)",
   },
-  headerTitle: { color: "#fff", fontSize: font.lg, fontWeight: "bold" },
+  headerTitle: { color: "#fff", fontSize: tvText(26, 18), fontWeight: "800" },
   seasons: { gap: 8, paddingHorizontal: spacing.md, paddingVertical: spacing.sm },
   seasonChip: {
     paddingHorizontal: 14,
@@ -165,9 +170,8 @@ const styles = StyleSheet.create({
     alignItems: "center",
     gap: 12,
     paddingHorizontal: spacing.md,
-    borderWidth: 2,
-    borderColor: "transparent",
-    borderRadius: 12,
+    borderRadius: 10,
+    marginHorizontal: spacing.sm,
   },
   thumb: {
     width: 112,

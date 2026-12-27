@@ -1,10 +1,14 @@
 import React from "react";
-import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Pressable } from "react-native";
+import { View, Text, StyleSheet, ScrollView, Pressable } from "react-native";
 import { BlurView } from "expo-blur";
 import { Ionicons } from "@expo/vector-icons";
+import { SafeAreaView } from "react-native-safe-area-context";
 
 import { glassPanel } from "./styles";
-import { spacing, font } from "@/src/theme/tokens";
+import { FocusPressable } from "@/src/components/FocusPressable";
+import { focusGrow, focusWash } from "@/src/theme/focus";
+import { tvSize, tvText } from "@/src/tv/tv-size";
+import { colors, spacing } from "@/src/theme/tokens";
 
 type Track = { id?: string | number; language?: string; label?: string };
 
@@ -20,11 +24,9 @@ type Props = {
   accentColor: string;
 };
 
-/**
- * Audio/subtitle picker, restyled as a floating frosted panel anchored
- * bottom-right (Stremio's SubtitlesMenu/AudioMenu) instead of a full-screen
- * centered Modal — leaves most of the video visible while it's open.
- */
+const nameOf = (t: Track) => t.label || t.language || "Bilinmiyor";
+
+/** Sound and subtitles, in a panel at the right like the episodes (PlayerEpisodesPanel). */
 export function PlayerTracksPanel({
   visible,
   onClose,
@@ -37,69 +39,51 @@ export function PlayerTracksPanel({
   accentColor,
 }: Props) {
   if (!visible) return null;
+  const row = (key: string, label: string, on: boolean, onPress: () => void, first = false) => (
+    <FocusPressable key={key} onPress={onPress} hasTVPreferredFocus={first} style={({ focused, hovered }: any) => [styles.row, (focused || hovered) && focusWash()]}>
+      {({ focused, hovered }: any) => (
+        <>
+          <Text style={[styles.rowText, on && { color: "#fff", fontWeight: "800" }]} numberOfLines={1}>{label}</Text>
+          {on && <Ionicons name="checkmark" size={tvSize(24, 18)} color={focused || hovered ? "#fff" : accentColor} />}
+        </>
+      )}
+    </FocusPressable>
+  );
   return (
-    <>
-      <Pressable style={StyleSheet.absoluteFillObject} onPress={onClose} />
-      <BlurView intensity={glassPanel.blurIntensity} tint={glassPanel.blurTint} style={styles.panel}>
-        <View style={styles.header}>
-          <Text style={styles.headerTitle}>Dil & Altyazı</Text>
-          <TouchableOpacity onPress={onClose} hitSlop={10}>
-            <Ionicons name="close-circle" size={24} color="rgba(255,255,255,0.7)" />
-          </TouchableOpacity>
-        </View>
-        <View style={styles.columns}>
-          <View style={styles.column}>
-            <Text style={styles.sectionTitle}>Ses (Dublaj)</Text>
-            <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.list}>
-              {audioTracks.length > 0 ? audioTracks.map((tr, index) => (
-                <TouchableOpacity key={tr.id ?? tr.language ?? tr.label ?? `audio-${index}`} style={styles.row} onPress={() => onSelectAudio(tr)}>
-                  <Text style={[styles.rowText, selectedAudioId === tr.id && { color: accentColor }]}>{tr.label || tr.language || "Bilinmiyor"}</Text>
-                  {selectedAudioId === tr.id && <Ionicons name="checkmark" size={18} color={accentColor} />}
-                </TouchableOpacity>
-              )) : <Text style={styles.empty}>Seçenek yok</Text>}
-            </ScrollView>
+    <View style={styles.overlay} pointerEvents="box-none">
+      <Pressable style={{ flex: 1 }} onPress={onClose} focusable={false} />
+      <View style={styles.panel}>
+        <BlurView intensity={glassPanel.blurIntensity} tint={glassPanel.blurTint} style={StyleSheet.absoluteFill} />
+        <View style={[StyleSheet.absoluteFill, { backgroundColor: glassPanel.backgroundColor }]} />
+        <SafeAreaView style={{ flex: 1 }}>
+          <View style={styles.header}>
+            <Text style={styles.headerTitle}>Dil ve Altyazı</Text>
+            <FocusPressable onPress={onClose} hitSlop={10} style={({ focused, hovered }: any) => [styles.close, (focused || hovered) && focusGrow()]} testID="tracks-close">
+              <Ionicons name="close" size={22} color="#fff" />
+            </FocusPressable>
           </View>
-          <View style={styles.divider} />
-          <View style={styles.column}>
-            <Text style={styles.sectionTitle}>Altyazı</Text>
-            <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.list}>
-              <TouchableOpacity style={styles.row} onPress={() => onSelectSubtitle(null)}>
-                <Text style={[styles.rowText, !selectedSubtitleId && { color: accentColor }]}>Kapalı</Text>
-                {!selectedSubtitleId && <Ionicons name="checkmark" size={18} color={accentColor} />}
-              </TouchableOpacity>
-              {subtitleTracks.map((tr, index) => (
-                <TouchableOpacity key={tr.id ?? tr.language ?? tr.label ?? `subtitle-${index}`} style={styles.row} onPress={() => onSelectSubtitle(tr)}>
-                  <Text style={[styles.rowText, selectedSubtitleId === tr.id && { color: accentColor }]}>{tr.label || tr.language || "Bilinmiyor"}</Text>
-                  {selectedSubtitleId === tr.id && <Ionicons name="checkmark" size={18} color={accentColor} />}
-                </TouchableOpacity>
-              ))}
-            </ScrollView>
-          </View>
-        </View>
-      </BlurView>
-    </>
+          <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 32 }}>
+            <Text style={styles.section}>Ses</Text>
+            {audioTracks.map((t, i) => row(`a${i}`, nameOf(t), selectedAudioId === t.id, () => onSelectAudio(t), i === 0))}
+            {!audioTracks.length && <Text style={styles.empty}>Seçenek yok</Text>}
+            <Text style={styles.section}>Altyazı</Text>
+            {row("off", "Kapalı", !selectedSubtitleId, () => onSelectSubtitle(null), !audioTracks.length)}
+            {subtitleTracks.map((t, i) => row(`s${i}`, nameOf(t), selectedSubtitleId === t.id, () => onSelectSubtitle(t)))}
+          </ScrollView>
+        </SafeAreaView>
+      </View>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  panel: {
-    position: "absolute",
-    right: 32,
-    bottom: 120,
-    width: 440,
-    maxWidth: "85%",
-    height: 300,
-    overflow: "hidden",
-    ...(glassPanel as any),
-  },
-  header: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", padding: spacing.lg, borderBottomWidth: 1, borderBottomColor: "rgba(255,255,255,0.1)" },
-  headerTitle: { color: "#fff", fontSize: font.lg, fontWeight: "700" },
-  columns: { flexDirection: "row", flex: 1 },
-  column: { flex: 1, padding: spacing.lg },
-  divider: { width: 1, backgroundColor: "rgba(255,255,255,0.1)" },
-  sectionTitle: { color: "rgba(255,255,255,0.6)", fontSize: font.sm, fontWeight: "700", marginBottom: spacing.md, textTransform: "uppercase", letterSpacing: 1 },
-  list: { paddingBottom: 20 },
-  row: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: "rgba(255,255,255,0.05)" },
-  rowText: { color: "#fff", fontSize: font.base, fontWeight: "500" },
-  empty: { color: "rgba(255,255,255,0.4)", fontStyle: "italic", marginTop: spacing.md },
+  overlay: { ...StyleSheet.absoluteFillObject, flexDirection: "row", zIndex: 30 },
+  panel: { width: 400, maxWidth: "90%", height: "100%", overflow: "hidden", borderLeftWidth: 1, borderLeftColor: glassPanel.borderColor },
+  header: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", paddingHorizontal: spacing.xl, paddingTop: tvSize(32, 16), paddingBottom: spacing.sm },
+  headerTitle: { color: "#fff", fontSize: tvText(26, 18), fontWeight: "800" },
+  close: { padding: 6, borderRadius: 20 },
+  section: { color: colors.textMuted, fontSize: tvText(16, 12), fontWeight: "700", marginTop: spacing.lg, marginBottom: 6, marginHorizontal: spacing.xl },
+  row: { flexDirection: "row", alignItems: "center", gap: 12, height: tvSize(56, 44), marginHorizontal: spacing.md, paddingHorizontal: spacing.md, borderRadius: 10 },
+  rowText: { flex: 1, color: "#D4D4D4", fontSize: tvText(20, 15), fontWeight: "600" },
+  empty: { color: colors.textMuted, fontSize: tvText(18, 14), marginHorizontal: spacing.xl },
 });

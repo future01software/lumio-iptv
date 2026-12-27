@@ -17,14 +17,17 @@ export const POSTER_RADIUS = 10;
  */
 export const CARD_GUTTER = 12;
 
+/** How much a chosen poster grows. */
+export const POSTER_GROW = 1.08;
+
 /**
- * Marks the chosen poster/thumbnail card: a line in the accent colour at its foot; the card
- * itself grows. Render it as the last child of the focusable card.
+ * Around the chosen poster or picture: a line in the accent colour, the picture itself keeps
+ * its colours. The card also grows (POSTER_GROW). Render it above the picture.
  */
-export function FocusRing({ visible }: { visible: boolean }) {
+export function FocusFrame({ visible, round = POSTER_RADIUS }: { visible: boolean; round?: number }) {
   const { accentColor } = useTheme();
   if (!visible) return null;
-  return <View pointerEvents="none" style={[styles.underline, { backgroundColor: accentColor }]} />;
+  return <View pointerEvents="none" style={[StyleSheet.absoluteFill, { borderWidth: 4, borderColor: accentColor, borderRadius: round }]} />;
 }
 
 /**
@@ -104,5 +107,4 @@ const styles = StyleSheet.create({
   },
   fallback: { flex: 1, alignItems: "center", justifyContent: "center", padding: 10, gap: 8 },
   fallbackTitle: { color: colors.onSurfaceSecondary, fontSize: font.sm, fontWeight: "600", textAlign: "center" },
-  underline: { position: "absolute", left: 12, right: 12, bottom: 8, height: 4, borderRadius: 2 },
 });

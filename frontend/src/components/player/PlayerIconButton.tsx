@@ -2,7 +2,11 @@ import { focusGrow } from "@/src/theme/focus";
 import React, { useState } from "react";
 import { Pressable, Text, StyleSheet } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
-import { radius, spacing, font } from "@/src/theme/tokens";
+import { radius, font } from "@/src/theme/tokens";
+import { fillTone } from "@/src/utils/color";
+import { tvSize, tvText } from "@/src/tv/tv-size";
+
+const TILE_ROUND = 12;
 
 type Props = {
   icon: React.ComponentProps<typeof Ionicons>["name"];
@@ -20,10 +24,8 @@ type Props = {
 };
 
 /**
- * Stremio-style rounded-square icon button. Replaces the old circular
- * PlayerIconBtn/ActionBtn helpers with one primitive: icon-only for the
- * top bar and center transport controls, icon+label (stacked) for the
- * secondary-actions row and overflow menu.
+ * The player's buttons. With a label it is a tile like the ones under live TV
+ * (LiveInfoBar.tsx, .tvl-bar-row in src/tv/list-engine.ts); without one a round icon.
  */
 export function PlayerIconButton({
   icon,
@@ -40,20 +42,26 @@ export function PlayerIconButton({
   testID,
 }: Props) {
   const [focused, setFocused] = useState(false);
+  const [hovered, setHovered] = useState(false);
   const iconColor = disabled ? "rgba(255,255,255,0.35)" : color || (active ? accentColor : "#fff");
 
   if (label) {
+    const lit = focused || hovered;
     return (
       <Pressable
-        style={[styles.labeled, focused && focusGrow]}
+        style={[styles.tile, lit && [styles.tileOn, { backgroundColor: fillTone(accentColor) }]]}
         onPress={disabled ? undefined : (e) => { onInteract?.(); onPress?.(e); }}
         onFocus={() => { setFocused(true); onInteract?.(); }}
         onBlur={() => setFocused(false)}
+        onHoverIn={() => setHovered(true)}
+        onHoverOut={() => setHovered(false)}
         testID={testID}
         focusable={!disabled}
+        hasTVPreferredFocus={hasTVPreferredFocus}
+        {...({ dataSet: { tvself: "1", ...(hasTVPreferredFocus ? { tvfocus: "1" } : null) } } as any)}
       >
-        <Ionicons name={icon} size={22} color={iconColor} />
-        <Text style={[styles.labelText, { color: iconColor }]} numberOfLines={1}>{label}</Text>
+        <Ionicons name={icon} size={tvSize(34, 22)} color={lit && !disabled ? "#fff" : iconColor} />
+        <Text style={[styles.labelText, { color: disabled ? iconColor : lit ? "#fff" : "#D4D4D4" }]} numberOfLines={1}>{label}</Text>
       </Pressable>
     );
   }
@@ -72,8 +80,8 @@ export function PlayerIconButton({
       style={[
         styles.square,
         { width: boxSize, height: boxSize },
-        bg && { backgroundColor: bg },
-        focused && focusGrow,
+        bg && { backgroundColor: fillTone(bg) },
+        focused && focusGrow(!!bg),
       ]}
     >
       <Ionicons name={icon} size={size} color={iconColor} />
@@ -85,18 +93,22 @@ const styles = StyleSheet.create({
   square: {
     alignItems: "center",
     justifyContent: "center",
-    borderRadius: radius.md,
+    borderRadius: radius.pill,
     borderWidth: 2,
     borderColor: "transparent",
   },
-  labeled: {
+  tile: {
+    flexShrink: 1,
+    width: tvSize(124, 92),
+    height: tvSize(108, 66),
     alignItems: "center",
-    gap: 4,
-    paddingHorizontal: spacing.md,
-    paddingVertical: 8,
-    borderRadius: radius.md,
-    borderWidth: 2,
-    borderColor: "transparent",
+    justifyContent: "center",
+    gap: tvSize(12, 6),
+    paddingHorizontal: 6,
+    borderRadius: TILE_ROUND,
+    overflow: "hidden",
+    backgroundColor: "rgba(255,255,255,0.10)",
   },
-  labelText: { fontSize: font.sm },
+  tileOn: { transform: [{ scale: 1.06 }] },
+  labelText: { fontSize: tvText(15, font.sm), fontWeight: "600" },
 });

@@ -9,8 +9,8 @@ export const glassPanel = {
   blurTint: "dark" as const,
   borderRadius: radius.lg,
   borderWidth: 1,
-  borderColor: "rgba(255,255,255,0.12)",
-  backgroundColor: "rgba(14,14,18,0.55)",
+  borderColor: "rgba(255,255,255,0.08)",
+  backgroundColor: Platform.OS === "android" ? "rgba(10,10,10,0.95)" : "rgba(10,10,10,0.72)",
   ...Platform.select({
     web: { boxShadow: "0 20px 45px rgba(0,0,0,0.45)" } as any,
     default: {

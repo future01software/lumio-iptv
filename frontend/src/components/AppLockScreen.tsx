@@ -7,7 +7,7 @@ import { useAppLock } from "@/src/store/app-lock-store";
 import { useI18n } from "@/src/store/i18n-store";
 import { colors, spacing, radius, font } from "@/src/theme/tokens";
 import { useTheme } from "@/src/store/theme-store";
-import { withAlpha } from "@/src/utils/color";
+import { fillTone, withAlpha } from "@/src/utils/color";
 
 export function AppLockScreen() {
   const { accentColor } = useTheme();
@@ -55,7 +55,7 @@ export function AppLockScreen() {
             testID="app-lock-pin"
           />
           {error && <Text style={styles.error}>{error}</Text>}
-          <TouchableOpacity style={[styles.btn, { backgroundColor: accentColor }]} onPress={submit} testID="app-lock-submit">
+          <TouchableOpacity style={[styles.btn, { backgroundColor: fillTone(accentColor) }]} onPress={submit} testID="app-lock-submit">
             <Text style={styles.btnText}>Kilidi Aç</Text>
           </TouchableOpacity>
           {biometricEnabled && (

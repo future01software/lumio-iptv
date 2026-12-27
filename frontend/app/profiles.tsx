@@ -4,7 +4,8 @@ import { goHome } from "@/src/utils/go-home";
 import { tvData } from "@/src/tv/page";
 import { focusControl } from "@/src/tv/spatial-nav";
 import React, { useEffect, useState } from "react";
-import { View, Text, StyleSheet, Pressable, ScrollView, Platform } from "react-native";
+import { View, Text, StyleSheet, ScrollView, Platform } from "react-native";
+import { FocusPressable as Pressable } from "@/src/components/FocusPressable";
 import { Ionicons } from "@expo/vector-icons";
 import { Image } from "expo-image";
 import { LinearGradient } from "expo-linear-gradient";
@@ -118,7 +119,7 @@ export default function Profiles() {
           style={({ focused, hovered }: any) => [
             styles.manageBtn,
             editMode && { backgroundColor: withAlpha(tint, 0.15), borderColor: withAlpha(tint, 0.5) },
-            (focused || hovered) && focusGrow,
+            (focused || hovered) && focusGrow(),
           ]}
           testID="profiles-manage"
         >

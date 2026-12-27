@@ -9,9 +9,13 @@ import { PlayerMoreMenu, MoreMenuAction } from "./PlayerMoreMenu";
 import { BOTTOM_GRADIENT, BOTTOM_GRADIENT_TV, shadeGradient } from "./styles";
 import { usePlayerSettings } from "@/src/store/player-settings-store";
 import { spacing, font } from "@/src/theme/tokens";
+import { clockText } from "@/src/utils/clock";
+import { tvSize, tvText } from "@/src/tv/tv-size";
 import { useResponsive } from "@/src/hooks/use-responsive";
 
 type Props = {
+  /** Shown on a TV, where the top bar has only the time. */
+  title: string;
   isLive: boolean;
   current: number;
   duration: number;
@@ -43,6 +47,7 @@ export function volumeIcon(value: number, muted: boolean) {
 }
 
 export function PlayerControlBar({
+  title,
   isLive,
   current,
   duration,
@@ -72,116 +77,111 @@ export function PlayerControlBar({
     const t = setTimeout(() => setPreferPlay(false), 500);
     return () => clearTimeout(t);
   }, []);
-  const seekRow = !isLive && (
-    <View style={styles.seekRow}>
-      <Text style={[styles.time, isTV && styles.timeTV]}>{formatTime(current)}</Text>
+  const tv = isTV || IS_TIZEN;
+  const left = Math.max(0, duration - current);
+  const mute = volume && (
+    <View style={styles.volumeCluster}>
+      <PlayerIconButton icon={volumeIcon(volume.value, volume.muted)} onPress={volume.onToggleMute} testID="player-mute" accentColor={accentColor} onInteract={onInteract} />
       <Slider
-        style={styles.slider}
+        style={styles.volumeSlider}
         minimumValue={0}
-        maximumValue={duration || 1}
-        value={current}
+        maximumValue={1}
+        value={volume.muted ? 0 : volume.value}
         minimumTrackTintColor={accentColor}
         maximumTrackTintColor="rgba(255,255,255,0.25)"
-        thumbTintColor={accentColor}
-        onValueChange={onScrubbing}
-        onSlidingComplete={onScrubComplete}
+        thumbTintColor="#fff"
+        onValueChange={(v) => {
+          onInteract();
+          volume.onChange(v);
+        }}
+        testID="player-volume"
       />
-      <Text style={[styles.time, isTV && styles.timeTV]}>{formatTime(duration)}</Text>
     </View>
   );
+  const seekRow = !isLive && (
+    <View style={styles.seekRow}>
+      <Text style={[styles.time, tv && styles.timeTV]}>{formatTime(current)}</Text>
+      {tv ? (
+        // The remote moves through the film with left and right while the controls are hidden.
+        <View style={styles.track}><View style={[styles.fill, { width: `${duration > 0 ? Math.min(100, (current / duration) * 100) : 0}%`, backgroundColor: accentColor }]} /></View>
+      ) : (
+        <Slider
+          style={styles.slider}
+          minimumValue={0}
+          maximumValue={duration || 1}
+          value={current}
+          minimumTrackTintColor={accentColor}
+          maximumTrackTintColor="rgba(255,255,255,0.25)"
+          thumbTintColor={accentColor}
+          onValueChange={onScrubbing}
+          onSlidingComplete={onScrubComplete}
+        />
+      )}
+      <Text style={[styles.time, tv && styles.timeTV]}>{formatTime(duration)}</Text>
+      {mute}
+    </View>
+  );
+  const preferred = (Platform.isTV || IS_TIZEN) && preferPlay;
   return (
     <LinearGradient
-      colors={shadeGradient(isTV ? BOTTOM_GRADIENT_TV : BOTTOM_GRADIENT, usePlayerSettings.getState().osdShade) as any}
-      style={[styles.root, isTV && styles.rootTV]}
+      colors={shadeGradient(tv ? BOTTOM_GRADIENT_TV : BOTTOM_GRADIENT, usePlayerSettings.getState().osdShade) as any}
+      style={[styles.root, tv && styles.rootTV]}
       pointerEvents="box-none"
     >
-      {isTV && seekRow}
+      {tv && (
+        <View>
+          <Text style={styles.title} numberOfLines={1}>{title}</Text>
+          {!isLive && duration > 0 && (
+            <Text style={styles.line}>{`${Math.max(1, Math.round(left / 60))} dk. kaldı      ${clockText(Date.now() + left * 1000)}'de biter`}</Text>
+          )}
+        </View>
+      )}
+      {seekRow}
 
-      <View style={styles.transportRow}>
-        <PlayerIconButton icon={prevIcon} size={30} onPress={onSeekBack} testID="player-seek-back" accentColor={accentColor} onInteract={onInteract} />
-        <PlayerIconButton
-          icon={isPlaying ? "pause" : "play"}
-          size={36}
-          bg={accentColor}
-          onPress={onTogglePlay}
-          testID="player-play-toggle"
-          accentColor={accentColor}
-          hasTVPreferredFocus={(Platform.isTV || IS_TIZEN) && preferPlay}
-          onInteract={onInteract}
-        />
-        <PlayerIconButton icon={nextIcon} size={30} onPress={onSeekForward} testID="player-seek-fwd" accentColor={accentColor} onInteract={onInteract} />
-      </View>
-
-      {/* Phones/desktop: seek bar under the transport, like most mobile players; TV keeps it on top. */}
-      {!isTV && seekRow}
-
-      <View style={styles.actionsRow}>
-        {volume && (
-          <View style={styles.volumeCluster}>
-            <PlayerIconButton
-              icon={volumeIcon(volume.value, volume.muted)}
-              onPress={volume.onToggleMute}
-              testID="player-mute"
-              accentColor={accentColor}
-              onInteract={onInteract}
-            />
-            <Slider
-              style={styles.volumeSlider}
-              minimumValue={0}
-              maximumValue={1}
-              value={volume.muted ? 0 : volume.value}
-              minimumTrackTintColor={accentColor}
-              maximumTrackTintColor="rgba(255,255,255,0.25)"
-              thumbTintColor="#fff"
-              onValueChange={(v) => {
-                onInteract();
-                volume.onChange(v);
-              }}
-              testID="player-volume"
-            />
+      {collapseActions ? (
+        // Phones: the three main buttons for the thumb, the rest behind "more".
+        <>
+          <View style={styles.transportRow}>
+            <PlayerIconButton icon={prevIcon} size={30} onPress={onSeekBack} testID="player-seek-back" accentColor={accentColor} onInteract={onInteract} />
+            <PlayerIconButton icon={isPlaying ? "pause" : "play"} size={34} bg={accentColor} onPress={onTogglePlay} testID="player-play-toggle" accentColor={accentColor} hasTVPreferredFocus={preferred} onInteract={onInteract} />
+            <PlayerIconButton icon={nextIcon} size={30} onPress={onSeekForward} testID="player-seek-fwd" accentColor={accentColor} onInteract={onInteract} />
           </View>
-        )}
-        {collapseActions ? (
-          <PlayerIconButton icon="ellipsis-horizontal" onPress={onToggleMore} testID="player-more" accentColor={accentColor} onInteract={onInteract} />
-        ) : (
-          actions.map((a) => (
-            <PlayerIconButton
-              key={a.key}
-              icon={a.icon}
-              label={a.label}
-              active={a.active}
-              disabled={a.disabled}
-              onPress={a.onPress}
-              onInteract={onInteract}
-              testID={a.testID}
-              accentColor={accentColor}
-            />
-          ))
-        )}
-      </View>
-
-      {collapseActions && (
-        <PlayerMoreMenu
-          visible={moreOpen}
-          actions={actions}
-          accentColor={accentColor}
-          onInteract={onInteract}
-        />
+          <View style={styles.moreRow}>
+            {isLive && mute}
+            <PlayerIconButton icon="ellipsis-horizontal" onPress={onToggleMore} testID="player-more" accentColor={accentColor} onInteract={onInteract} />
+          </View>
+          <PlayerMoreMenu visible={moreOpen} actions={actions} accentColor={accentColor} onInteract={onInteract} />
+        </>
+      ) : (
+        <View style={styles.tiles}>
+          <PlayerIconButton icon={isLive ? "play-skip-back" : prevIcon} label={isLive ? "Önceki" : "10 sn geri"} onPress={onSeekBack} testID="player-seek-back" accentColor={accentColor} onInteract={onInteract} />
+          <PlayerIconButton icon={isPlaying ? "pause" : "play"} label={isPlaying ? "Durdur" : "Oynat"} onPress={onTogglePlay} testID="player-play-toggle" accentColor={accentColor} hasTVPreferredFocus={preferred} onInteract={onInteract} />
+          <PlayerIconButton icon={isLive ? "play-skip-forward" : nextIcon} label={isLive ? "Sonraki" : "10 sn ileri"} onPress={onSeekForward} testID="player-seek-fwd" accentColor={accentColor} onInteract={onInteract} />
+          {actions.map((a) => (
+            <PlayerIconButton key={a.key} icon={a.icon} label={a.label} active={a.active} disabled={a.disabled} onPress={a.onPress} onInteract={onInteract} testID={a.testID} accentColor={accentColor} />
+          ))}
+          {isLive && mute}
+        </View>
       )}
     </LinearGradient>
   );
 }
 
 const styles = StyleSheet.create({
-  volumeCluster: { flexDirection: "row", alignItems: "center", marginRight: "auto" },
+  volumeCluster: { flexDirection: "row", alignItems: "center" },
   volumeSlider: { width: 110, height: 32 },
-  root: { paddingHorizontal: spacing.lg, paddingBottom: 32, paddingTop: spacing.xxl, gap: spacing.md },
+  root: { paddingHorizontal: spacing.lg, paddingBottom: 28, paddingTop: spacing.xxl, gap: spacing.md },
   seekRow: { flexDirection: "row", alignItems: "center", gap: spacing.md },
   slider: { flex: 1, height: 40 },
   time: { color: "#fff", fontSize: font.sm, fontVariant: ["tabular-nums"] },
-  // TV: keep the controls off the screen edges (overscan, couch distance) and readable.
-  rootTV: { paddingHorizontal: 56, paddingBottom: 28, paddingTop: 120, gap: spacing.sm },
-  timeTV: { fontSize: font.lg, fontWeight: "600", minWidth: 72, textAlign: "center" },
   transportRow: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: spacing.xxl },
-  actionsRow: { flexDirection: "row", justifyContent: "space-around" },
+  moreRow: { flexDirection: "row", justifyContent: "center", alignItems: "center" },
+  tiles: { flexDirection: "row", justifyContent: "center", alignItems: "center", gap: tvSize(12, 8) },
+  // TV: the same measures as the strip under live TV (LiveInfoBar.tsx).
+  rootTV: { paddingHorizontal: 56, paddingBottom: 40, paddingTop: 120, gap: 18 },
+  title: { color: "#fff", fontSize: tvText(28, 22), fontWeight: "800" },
+  line: { color: "#D4D4D4", fontSize: tvText(18, 14), lineHeight: tvText(30, 22) },
+  timeTV: { fontSize: tvText(18, 14), fontWeight: "600" },
+  track: { flex: 1, height: 6, borderRadius: 3, overflow: "hidden", backgroundColor: "rgba(255,255,255,0.22)" },
+  fill: { height: "100%", borderRadius: 3 },
 });

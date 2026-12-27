@@ -1,3 +1,4 @@
+import { focusWash } from "@/src/theme/focus";
 import React, { useRef, useState } from "react";
 import { StyleSheet, Text, TextInput, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
@@ -16,7 +17,7 @@ export function SideSearch({ value, onChange, placeholder, testID }: { value: st
       <FocusPressable
         onPress={() => { wasEditing.current = true; setEditing(true); }}
         hasTVPreferredFocus={wasEditing.current}
-        style={({ focused }: any) => [tvSide.search, tvSide.button, focused && { backgroundColor: "rgba(255,255,255,0.14)" }]}
+        style={({ focused }: any) => [tvSide.search, tvSide.button, focused && focusWash()]}
         testID={testID}
       >
         <Ionicons name="search" size={16} color={colors.textMuted} />

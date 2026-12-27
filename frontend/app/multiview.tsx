@@ -1,4 +1,4 @@
-import { focusGrow, focusWash } from "@/src/theme/focus";
+import { chosenChip, focusChip, focusGrow, focusWash } from "@/src/theme/focus";
 import { tvFocus } from "@/src/tv/tv-focus";
 import React, { useEffect, useMemo, useState } from "react";
 import { View, Text, StyleSheet, TextInput, FlatList, Platform, BackHandler } from "react-native";
@@ -131,7 +131,7 @@ export default function MultiView() {
       <SafeAreaView edges={["top"]} style={[styles.header, tvHeader]}>
         <FocusPressable
           onPress={() => router.back()}
-          style={({ focused }: any) => [styles.iconBtn, focused && { borderColor: accentColor }]}
+          style={({ focused }: any) => [styles.iconBtn, focused && focusGrow()]}
           testID="multiview-back"
         >
           <Ionicons name="chevron-back" size={22} color="#fff" />
@@ -144,8 +144,8 @@ export default function MultiView() {
               onPress={() => setLayout(n)}
               style={({ focused }: any) => [
                 styles.segmentItem,
-                layout === n && { backgroundColor: accentColor },
-                focused && focusGrow,
+                layout === n && chosenChip(),
+                focused && focusChip(layout === n),
               ]}
               testID={`multiview-layout-${n}`}
             >
@@ -177,7 +177,7 @@ export default function MultiView() {
                   style={({ focused }: any) => [
                     styles.tile,
                     isActive && ch && { borderColor: accentColor },
-                    focused && focusWash,
+                    focused && focusWash(),
                   ]}
                   testID={`multiview-tile-${i}`}
                 >
@@ -224,7 +224,7 @@ function ToolButton({ icon, label, onPress, accent }: { icon: keyof typeof Ionic
   return (
     <FocusPressable
       onPress={onPress}
-      style={({ focused }: any) => [styles.toolBtn, focused && { borderColor: accent, backgroundColor: "rgba(255,255,255,0.12)" }]}
+      style={({ focused }: any) => [styles.toolBtn, focused && focusGrow()]}
       testID={`multiview-tool-${icon}`}
     >
       <Ionicons name={icon} size={16} color="#fff" />
@@ -269,7 +269,7 @@ function ChannelPicker({
           <Text style={styles.pickerTitle}>Kanal seç</Text>
           <FocusPressable
             onPress={onClose}
-            style={({ focused }: any) => [styles.iconBtn, focused && { borderColor: accentColor }]}
+            style={({ focused }: any) => [styles.iconBtn, focused && focusGrow()]}
             testID="multiview-picker-close"
           >
             <Ionicons name="close" size={20} color="#fff" />

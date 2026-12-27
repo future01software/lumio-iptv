@@ -1,7 +1,9 @@
+import { fillTone } from "@/src/utils/color";
 import { focusGrow } from "@/src/theme/focus";
 import { tvFocus } from "@/src/tv/tv-focus";
 import React from "react";
-import { View, Text, StyleSheet, Pressable, Platform } from "react-native";
+import { View, Text, StyleSheet, Platform } from "react-native";
+import { FocusPressable as Pressable } from "@/src/components/FocusPressable";
 import { BlurView } from "expo-blur";
 import { Image } from "expo-image";
 import { Ionicons } from "@expo/vector-icons";
@@ -63,18 +65,18 @@ export function PlayerUpNextCard({ episode, fallbackLogo, countdown, countdownTo
           focusable
           // @ts-ignore - TV only
           hasTVPreferredFocus={Platform.isTV} {...tvFocus(true)}
-          style={({ focused, hovered }: any) => [styles.playBtn, (focused || hovered) && styles.playBtnFocus]}
+          style={({ focused, hovered }: any) => [styles.playBtn, { backgroundColor: fillTone(accentColor) }, (focused || hovered) && { ...focusGrow(true), transform: [{ scale: 1.03 }] }]}
           testID="player-up-next-play"
         >
           {/* Countdown fills the button left→right. */}
-          <View style={[styles.playFill, { width: `${fill * 100}%`, backgroundColor: accentColor }]} />
-          <Ionicons name="play" size={18} color="#000" />
+          <View style={[styles.playFill, { width: `${fill * 100}%` }]} />
+          <Ionicons name="play" size={18} color="#fff" />
           <Text style={styles.playText}>{countdown != null ? `Oynat (${countdown})` : "Şimdi Oynat"}</Text>
         </Pressable>
         <Pressable
           onPress={onDismiss}
           focusable
-          style={({ focused, hovered }: any) => [styles.dismissBtn, (focused || hovered) && focusGrow]}
+          style={({ focused, hovered }: any) => [styles.dismissBtn, (focused || hovered) && focusGrow()]}
           testID="player-up-next-dismiss"
         >
           <Text style={styles.dismissText}>Jeneriği İzle</Text>
@@ -117,7 +119,6 @@ const styles = StyleSheet.create({
     flex: 1,
     height: 42,
     borderRadius: radius.pill,
-    backgroundColor: "#fff",
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
@@ -126,15 +127,13 @@ const styles = StyleSheet.create({
     borderWidth: 2,
     borderColor: "transparent",
   },
-  playBtnFocus: { borderColor: "rgba(255,255,255,0.6)", transform: [{ scale: 1.03 }] },
-  playFill: { position: "absolute", left: 0, top: 0, bottom: 0, opacity: 0.35 },
-  playText: { color: "#000", fontWeight: "700", fontSize: font.base },
+  playFill: { position: "absolute", left: 0, top: 0, bottom: 0, backgroundColor: "rgba(0,0,0,0.28)" },
+  playText: { color: "#fff", fontWeight: "700", fontSize: font.base },
   dismissBtn: {
     height: 42,
     paddingHorizontal: 16,
     borderRadius: radius.pill,
-    borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.3)",
+    backgroundColor: "rgba(255,255,255,0.10)",
     alignItems: "center",
     justifyContent: "center",
   },

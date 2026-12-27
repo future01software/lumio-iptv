@@ -1,3 +1,4 @@
+import { focusWash } from "@/src/theme/focus";
 import { IS_TIZEN } from "@/src/tv/is-tizen";
 import { ON_TV } from "@/src/tv/tv-size";
 import React, { useState } from "react";
@@ -56,7 +57,7 @@ function MoreMobile() {
       )}
       <ScrollView /* FORCE INVALIDATE */ contentContainerStyle={{ padding: spacing.lg, paddingTop: isTVStyle ? 130 : spacing.lg, paddingBottom: 140, gap: spacing.lg }}>
         <View style={styles.profileCard}>
-          <View style={styles.avatar}>
+          <View style={[styles.avatar, { backgroundColor: withAlpha(accentColor, 0.28) }]}>
             <Ionicons name="person" size={32} color={colors.onSurface} />
           </View>
           <View style={{ flex: 1 }}>
@@ -111,7 +112,7 @@ function LogoutButton({ logout, t }: any) {
       onBlur={() => setFocused(false)}
       style={[
         styles.logoutBtn,
-        focused && { backgroundColor: withAlpha(colors.error, 0.3), transform: [{ scale: 1.02 }], borderWidth: 2, borderColor: colors.error, borderRadius: radius.md }
+        focused && focusWash()
       ]}
       onPress={logout}
       testID="more-logout"
@@ -137,7 +138,7 @@ function Row({ icon, label, onPress, testID, accentColor }: any) {
     <Pressable 
       style={[
         styles.row, 
-        focused && { backgroundColor: accentColor }
+        focused && focusWash()
       ]} 
       onPress={onPress} 
       testID={testID}

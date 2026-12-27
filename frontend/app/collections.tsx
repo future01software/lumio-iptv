@@ -1,3 +1,4 @@
+import { fillTone } from "@/src/utils/color";
 import React, { useState } from "react";
 import { View, Text, StyleSheet, TouchableOpacity, FlatList, TextInput, Alert, Platform } from "react-native";
 import { Image } from "expo-image";
@@ -55,7 +56,7 @@ export default function Collections() {
             onSubmitEditing={confirmCreate}
             testID="collections-name-input"
           />
-          <TouchableOpacity style={[styles.createBtn, { backgroundColor: accentColor }]} onPress={confirmCreate} testID="collections-create-confirm">
+          <TouchableOpacity style={[styles.createBtn, { backgroundColor: fillTone(accentColor) }]} onPress={confirmCreate} testID="collections-create-confirm">
             <Ionicons name="checkmark" size={20} color="#000" />
           </TouchableOpacity>
           <TouchableOpacity style={styles.createBtnGhost} onPress={() => { setCreating(false); setName(""); }}>

@@ -1,3 +1,4 @@
+import { focusGrow, focusWash } from "@/src/theme/focus";
 import { PHONE_INPUT } from "@/src/tv/phone-input";
 import { upper } from "@/src/utils/upper";
 import { useEntered } from "@/src/tv/enter-content";
@@ -9,7 +10,8 @@ import { SideItem } from "@/src/components/SideItem";
 import { ON_TV, tvSize, tvText } from "@/src/tv/tv-size";
 import { focusFirst, useBackCloses } from "@/src/tv/back-first";
 import React from "react";
-import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Switch, TextInput, Pressable, Platform } from "react-native";
+import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Switch, TextInput, Platform } from "react-native";
+import { FocusPressable as Pressable } from "@/src/components/FocusPressable";
 import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -30,7 +32,7 @@ import { useListPrefs, type ListKind } from "@/src/store/list-prefs-store";
 import { VOD_SORTS } from "@/src/utils/sort-vod";
 import { SavedToast, flashSaved } from "@/src/components/SavedToast";
 import { colors, spacing, radius, font } from "@/src/theme/tokens";
-import { withAlpha } from "@/src/utils/color";
+import { fillTone, withAlpha } from "@/src/utils/color";
 import { useUpdates } from "@/src/store/update-store";
 import { UPDATES_SUPPORTED, currentVersion } from "@/src/services/updater";
 import { errorText } from "@/src/utils/error-text";
@@ -191,13 +193,17 @@ function OptionRow<T extends string | number>({ label, icon, value, options, onC
         onPress={() => setOpen((v) => !v)}
         focusable={true}
         hasTVPreferredFocus={entered}
-        style={({ focused }: any) => [styles.row, focused && { backgroundColor: accentColor }]}
+        style={({ focused }: any) => [styles.row, focused && focusWash()]}
         testID={testID}
       >
-        <RowIcon icon={icon} accentColor={accentColor} />
-        <Text style={styles.rowLabel}>{label}</Text>
-        <Text style={styles.rowValue} numberOfLines={1}>{current?.label ?? String(value)}</Text>
-        <Ionicons name={open ? "chevron-up" : "chevron-down"} size={16} color={colors.textMuted} />
+        {({ focused }: any) => (
+          <>
+            <RowIcon icon={icon} accentColor={accentColor} focused={focused} />
+            <Text style={styles.rowLabel}>{label}</Text>
+            <Text style={[styles.rowValue, focused && { color: "rgba(255,255,255,0.8)" }]} numberOfLines={1}>{current?.label ?? String(value)}</Text>
+            <Ionicons name={open ? "chevron-up" : "chevron-down"} size={16} color={focused ? "#fff" : colors.textMuted} />
+          </>
+        )}
       </Pressable>
       {open && (
         <View style={{ backgroundColor: "rgba(255,255,255,0.03)", borderBottomWidth: 1, borderBottomColor: colors.divider }}>
@@ -211,15 +217,17 @@ function OptionRow<T extends string | number>({ label, icon, value, options, onC
                 focusable={true}
                 style={({ focused, hovered }: any) => [
                   { flexDirection: "row", alignItems: "center", gap: spacing.md, paddingVertical: 11, paddingLeft: spacing.lg + 44, paddingRight: spacing.lg },
-                  (focused || hovered) && { backgroundColor: "rgba(255,255,255,0.06)" },
+                  (focused || hovered) && focusWash(),
                 ]}
                 testID={testID ? `${testID}-${o.value}` : undefined}
               >
+                {({ focused }: any) => (<>
                 <View style={{ flex: 1 }}>
-                  <Text style={{ color: on ? accentColor : colors.onSurface, fontSize: tvText(20, font.base), fontWeight: on ? "800" : "500" }}>{o.label}</Text>
-                  {!!o.hint && <Text style={{ color: colors.textMuted, fontSize: tvText(16, font.sm), marginTop: 2 }}>{o.hint}</Text>}
+                  <Text style={{ color: on && !focused ? accentColor : colors.onSurface, fontSize: tvText(20, font.base), fontWeight: on ? "800" : "500" }}>{o.label}</Text>
+                  {!!o.hint && <Text style={{ color: focused ? "rgba(255,255,255,0.8)" : colors.textMuted, fontSize: tvText(16, font.sm), marginTop: 2 }}>{o.hint}</Text>}
                 </View>
-                {on && <Ionicons name="checkmark" size={18} color={accentColor} />}
+                {on && <Ionicons name="checkmark" size={18} color={focused ? "#fff" : accentColor} />}
+                </>)}
               </Pressable>
             );
           })}
@@ -268,7 +276,7 @@ function StepperRow({ label, icon, value, format, onChange, min, max, accentColo
     <Pressable
       onPress={() => onChange(Math.min(max, Math.max(min, value + d)))}
       focusable={true}
-      style={({ focused, hovered }: any) => [{ width: 32, height: 32, borderRadius: 16, alignItems: "center", justifyContent: "center", borderWidth: 1, borderColor: colors.borderStrong }, (focused || hovered) && { borderColor: accentColor }]}
+      style={({ focused, hovered }: any) => [{ width: 32, height: 32, borderRadius: 16, alignItems: "center", justifyContent: "center", borderWidth: 1, borderColor: colors.borderStrong }, (focused || hovered) && focusGrow()]}
       testID={id}
     >
       <Ionicons name={name} size={16} color={colors.onSurface} />
@@ -292,7 +300,7 @@ function LocaleRow({ code, info, locale, setLocale, accentColor, idx, arr }: any
     <Pressable
       onFocus={() => setFocused(true)}
       onBlur={() => setFocused(false)}
-      style={[styles.row, idx === arr.length - 1 && { borderBottomWidth: 0 }, focused && { backgroundColor: accentColor }]}
+      style={[styles.row, idx === arr.length - 1 && { borderBottomWidth: 0 }, focused && focusWash()]}
       onPress={() => setLocale(code)}
       testID={`settings-locale-${code}`}
       focusable={true}
@@ -321,12 +329,12 @@ function SettingsButton({ label, onPress, danger, autoFocusTV, testID }: any) {
       onBlur={() => setFocused(false)}
       style={[
         { backgroundColor: danger ? withAlpha(colors.error, 0.1) : colors.surfaceSecondary, padding: spacing.md, borderRadius: radius.md, alignItems: "center", borderWidth: 2, borderColor: "transparent" },
-        focused && { borderColor: danger ? colors.error : "transparent", backgroundColor: danger ? withAlpha(colors.error, 0.2) : "rgba(255,255,255,0.18)", transform: [{ scale: 1.02 }] }
+        focused && focusWash()
       ]}
       onPress={onPress}
       focusable={true}
     >
-      <Text style={{ color: danger ? colors.error : colors.onSurface, fontSize: tvText(20, font.base), fontWeight: "600" }}>{label}</Text>
+      <Text style={{ color: danger && !focused ? colors.error : colors.onSurface, fontSize: tvText(20, font.base), fontWeight: "600" }}>{label}</Text>
     </Pressable>
   );
 }
@@ -419,7 +427,7 @@ export function SettingsView({ embedded = false }: { embedded?: boolean }) {
       <View style={{ flexDirection: "row", gap: spacing.sm }}>
         <SettingsButton label={t("settings.pin.cancel")} onPress={() => { setShowPinSetup(false); setPinInput(""); }} />
         <TouchableOpacity
-          style={{ flex: 1, paddingVertical: 12, borderRadius: radius.pill, backgroundColor: accentColor, alignItems: "center" }}
+          style={{ flex: 1, paddingVertical: 12, borderRadius: radius.pill, backgroundColor: fillTone(accentColor), alignItems: "center" }}
           onPress={async () => {
             if (pinInput.length < 4) return;
             await appLock.setPin(pinInput);
@@ -1007,7 +1015,7 @@ function InfoRow({ label, value, icon, accentColor, onPress }: { label: string; 
       hasTVPreferredFocus={entered}
       onFocus={() => setFocused(true)}
       onBlur={() => setFocused(false)}
-      style={[styles.row, focused && { backgroundColor: accentColor }]}
+      style={[styles.row, focused && focusWash()]}
       focusable={true}
       {...(IS_TIZEN && !onPress ? { tabIndex: -1 as const } : null)} // the TV cursor skips rows that only show a value
     >
@@ -1024,7 +1032,7 @@ function ToggleRow({ label, value, onValueChange, icon, testID, accentColor = co
     <Pressable
       onFocus={() => setFocused(true)}
       onBlur={() => setFocused(false)}
-      style={[styles.row, focused && { backgroundColor: accentColor }]}
+      style={[styles.row, focused && focusWash()]}
       onPress={() => onValueChange(!value)}
       focusable={true}
       hasTVPreferredFocus={entered}

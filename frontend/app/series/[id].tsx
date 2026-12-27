@@ -1,4 +1,4 @@
-import { focusGrow } from "@/src/theme/focus";
+import { chosenChip, focusChip, focusGrow } from "@/src/theme/focus";
 import { focusLate } from "@/src/tv/spatial-nav";
 import { IS_TIZEN } from "@/src/tv/is-tizen";
 import React, { useEffect, useMemo, useRef, useState } from "react";
@@ -21,7 +21,7 @@ import { getRecommendedSeries } from "@/src/utils/recommendations";
 import { searchSeries, getSeriesTrailer, TMDBSeries, getImageUrl } from "@/src/utils/tmdb";
 import { TrailerModal } from "@/src/components/TrailerModal";
 import { AddToCollectionModal } from "@/src/components/AddToCollectionModal";
-import { PosterArt } from "@/src/components/PosterArt";
+import { FocusFrame, POSTER_GROW, POSTER_RADIUS, PosterArt } from "@/src/components/PosterArt";
 
 const { width, height } = Dimensions.get("window");
 
@@ -163,7 +163,7 @@ export default function SeriesDetail() {
               testID="series-back"
               style={[
                 { width: 80, height: 80, alignItems: "center", justifyContent: "center" },
-                backFocused && { backgroundColor: "rgba(255,255,255,0.1)", borderRadius: 40 }
+                backFocused && { borderRadius: 40, ...focusGrow() }
               ]}
             >
               <Ionicons name="chevron-back" size={36} color="#fff" style={{ marginLeft: 8 }} />
@@ -176,7 +176,7 @@ export default function SeriesDetail() {
                 testID="series-watchlist"
                 style={[
                   { width: 50, height: 50, borderRadius: 25, alignItems: "center", justifyContent: "center" },
-                  watchFocused && { backgroundColor: "rgba(255,255,255,0.2)" }
+                  watchFocused && focusGrow()
                 ]}
               >
                 <Ionicons name={watchlists[seriesObj.id] ? "bookmark" : "bookmark-outline"} size={28} color={watchlists[seriesObj.id] ? accentColor : "#fff"} />
@@ -188,7 +188,7 @@ export default function SeriesDetail() {
                 testID="series-favorite"
                 style={[
                   { width: 50, height: 50, borderRadius: 25, alignItems: "center", justifyContent: "center" },
-                  favFocused && { backgroundColor: "rgba(255,255,255,0.2)" }
+                  favFocused && focusGrow()
                 ]}
               >
                 <Ionicons name={isFav ? "heart" : "heart-outline"} size={28} color={isFav ? accentColor : "#fff"} />
@@ -200,7 +200,7 @@ export default function SeriesDetail() {
                 testID="series-add-to-collection"
                 style={[
                   { width: 50, height: 50, borderRadius: 25, alignItems: "center", justifyContent: "center" },
-                  collFocused && { backgroundColor: "rgba(255,255,255,0.2)" }
+                  collFocused && focusGrow()
                 ]}
               >
                 <Ionicons name="folder-outline" size={26} color="#fff" />
@@ -235,7 +235,7 @@ export default function SeriesDetail() {
 
           {!!trailerKey && (
             <Pressable
-              style={[styles.trailerBtn, trailerFocused && focusGrow]}
+              style={[styles.trailerBtn, trailerFocused && focusGrow()]}
               onFocus={() => setTrailerFocused(true)}
               onBlur={() => setTrailerFocused(false)}
               onPress={() => setShowTrailer(true)}
@@ -318,14 +318,13 @@ export default function SeriesDetail() {
 
 const SimilarCard = React.memo(SimilarSeriesCard);
 function SimilarSeriesCard({ item, router, POSTER_W }: any) {
-  const { accentColor } = useTheme();
   const [focused, setFocused] = React.useState(false);
   return (
     <View style={{ width: POSTER_W }}>
       <Pressable
         style={[
-          { borderRadius: radius.md, borderWidth: 3, borderColor: "transparent", padding: 2 },
-          focused && { borderColor: accentColor, backgroundColor: "rgba(255,255,255,0.1)" }
+          { borderRadius: POSTER_RADIUS, margin: 5 },
+          focused && { transform: [{ scale: POSTER_GROW }] }
         ]}
         onFocus={() => setFocused(true)}
         onBlur={() => setFocused(false)}
@@ -333,7 +332,8 @@ function SimilarSeriesCard({ item, router, POSTER_W }: any) {
         testID={`similar-${item.id}`}
         focusable={true}
       >
-        <PosterArt uri={item.logo} title={cleanIPTVName(item.name)} contentFit="contain" recyclingKey={item.id} style={{ height: POSTER_W * 1.5 }} />
+        <PosterArt uri={item.logo} title={cleanIPTVName(item.name)} recyclingKey={item.id} style={{ height: POSTER_W * 1.5 }} />
+        <FocusFrame visible={focused} />
       </Pressable>
       <Text style={{ color: "#fff", fontSize: font.sm, fontWeight: "600", marginTop: 4, paddingHorizontal: 4 }} numberOfLines={2}>{cleanIPTVName(item.name)}</Text>
     </View>
@@ -350,8 +350,8 @@ function SeasonChip({ s, activeSeason, setActiveSeason, accentColor }: any) {
     <Pressable
       style={[
         styles.seasonChip, 
-        activeSeason === s && [styles.seasonChipActive, { backgroundColor: accentColor, borderColor: accentColor }],
-        focused && { borderColor: accentColor, borderWidth: 2 }
+        activeSeason === s && chosenChip(),
+        focused && focusChip(activeSeason === s)
       ]}
       onPress={() => setActiveSeason(s)}
       onFocus={() => setFocused(true)}
@@ -380,7 +380,7 @@ function EpisodeRow({ ep, seriesLogo, accentColor, resumeAt, onPlay }: { ep: Ser
       <Pressable
         style={[
           styles.epImg,
-          focused && { borderColor: accentColor, borderWidth: 3 }
+          focused && { transform: [{ scale: POSTER_GROW }] }
         ]}
         onFocus={() => setFocused(true)}
         onBlur={() => setFocused(false)}
@@ -389,10 +389,11 @@ function EpisodeRow({ ep, seriesLogo, accentColor, resumeAt, onPlay }: { ep: Ser
         focusable={true}
       >
         <Image source={{ uri: ep.logo || seriesLogo || undefined }} style={StyleSheet.absoluteFillObject} contentFit="cover" recyclingKey={ep.id} />
+        <FocusFrame visible={focused} round={radius.md} />
         <View style={styles.epPlay}><Ionicons name="play" size={18} color="#fff" /></View>
       </Pressable>
       <View style={{ flex: 1 }}>
-        <Text style={[styles.epTitle, focused && { color: accentColor }]} numberOfLines={2}>{ep.episode}. {ep.title}</Text>
+        <Text style={[styles.epTitle, focused && { fontWeight: "800" }]} numberOfLines={2}>{ep.episode}. {ep.title}</Text>
         <Text style={styles.epSub}>S{ep.season} · E{ep.episode}{resumeAt > 0 ? ` · Resume ${Math.floor(resumeAt / 60)}m` : ""}{dl?.status === "completed" ? " · Downloaded" : dl ? ` · ${percent}%` : ""}</Text>
       </View>
       {!dl && Platform.OS === "web" && !IS_TIZEN && (
@@ -406,7 +407,7 @@ function EpisodeRow({ ep, seriesLogo, accentColor, resumeAt, onPlay }: { ep: Ser
           onFocus={() => setDlFocused(true)}
           onBlur={() => setDlFocused(false)}
           focusable={true}
-          style={[dlFocused && { backgroundColor: "rgba(255,255,255,0.2)", borderRadius: 20, padding: 4 }]}
+          style={[{ borderRadius: 20, padding: 4 }, dlFocused && focusGrow()]}
         >
           <Ionicons name="cloud-download-outline" size={22} color={dlFocused ? "#fff" : colors.textMuted} />
         </Pressable>
@@ -450,7 +451,6 @@ const styles = StyleSheet.create({
   },
   trailerBtnText: { color: "#fff", fontSize: font.base, fontWeight: "700" },
   seasonChip: { paddingHorizontal: spacing.lg, paddingVertical: 8, borderRadius: radius.pill, backgroundColor: colors.surfaceSecondary, borderWidth: 1, borderColor: colors.border, flexShrink: 0 },
-  seasonChipActive: { backgroundColor: colors.brandPrimary, borderColor: colors.brandPrimary },
   seasonText: { color: colors.onSurfaceSecondary, fontWeight: "600" },
   seasonTextActive: { color: "#fff" },
   epRow: { flexDirection: "row", gap: spacing.md, marginVertical: spacing.sm, alignItems: "center" },

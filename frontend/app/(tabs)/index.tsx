@@ -1,6 +1,7 @@
+import { fillTone } from "@/src/utils/color";
 import { IS_TIZEN } from "@/src/tv/is-tizen";
 import { rightClick } from "@/src/components/SideItem";
-import { focusGrow } from "@/src/theme/focus";
+import { focusGrow, focusWash } from "@/src/theme/focus";
 import { androidTvFont, IS_ANDROID_TV, ON_TV, tvText } from "@/src/tv/tv-size";
 import { HomeCardMenu } from "@/src/tv/HomeCardMenu";
 import { useOkHold } from "@/src/tv/android-keys";
@@ -23,7 +24,7 @@ import { useTheme } from "@/src/store/theme-store";
 import { useProfiles } from "@/src/store/profile-store";
 import { useResponsive } from "@/src/hooks/use-responsive";
 import { LOW_END } from "@/src/utils/perf";
-import { PosterArt, FocusRing, CARD_GUTTER } from "@/src/components/PosterArt";
+import { PosterArt, FocusFrame, CARD_GUTTER } from "@/src/components/PosterArt";
 import { colors, spacing, radius, font as baseFont, screenBackground } from "@/src/theme/tokens";
 import { cleanChannelName, cleanIPTVName } from "@/src/utils/clean-name";
 import { filterMovies, filterSeries, looksAdult } from "@/src/utils/content-filter";
@@ -60,8 +61,8 @@ const RevealRowContext = createContext<(() => void) | null>(null);
 /** Drives a smooth spring scale + reports focus state for the focus/press ring styling used across home cards. */
 // focusKey: opt this card into focus memory (TV Back returns focus to it).
 function useFocusScale(requestedScale = 1.05, focusKey?: string) {
-  // Light mode: no zoom; the focus ring alone marks the focused card.
-  const focusScale = LOW_END ? 1 : requestedScale;
+  // Light mode: no zoom, the light alone marks the card. Android TV sets the size in one step.
+  const focusScale = LOW_END && !IS_ANDROID_TV ? 1 : requestedScale;
   const scale = useSharedValue(1);
   const [focused, setFocused] = useState(false);
   const { hasTVPreferredFocus, onFocusRemember } = useRememberedFocus(focusKey ?? "");
@@ -119,8 +120,8 @@ function HeroButton({ icon, label, onPress, testID, primary, accentColor }: any)
       focusable={true}
       style={[
         primary ? styles.heroPrimary : styles.heroGhost,
-        primary && { backgroundColor: accentColor },
-        focused && { boxShadow: focusGrow.boxShadow },
+        primary && { backgroundColor: fillTone(accentColor) },
+        focused && { ...focusGrow(!!primary), transform: undefined },
         animatedStyle,
       ]}
     >
@@ -284,7 +285,7 @@ function Home() {
         <Text style={styles.emptyTitle}>Henüz bir kaynağın yok</Text>
         <Text style={styles.emptyText}>Kanallarına, filmlerine ve dizilerine ulaşmak için bir M3U listesi veya Xtream Codes hesabı bağla.</Text>
         <TouchableOpacity
-          style={[styles.emptyBtn, { backgroundColor: accentColor }]}
+          style={[styles.emptyBtn, { backgroundColor: fillTone(accentColor) }]}
           onPress={() => router.push({ pathname: "/login", params: { step: "type" } })}
           testID="home-empty-add-source"
         >
@@ -710,8 +711,9 @@ const ContinueWatchingCard = React.memo(function ContinueWatchingCard({ first, i
         style={[{ width: "100%", ...ratioBox(16 / 9) }, animatedStyle]}
       >
         <PosterArt style={ratioFill} uri={item.logo} title={cleanIPTVName(item.name)} contentFit="cover" recyclingKey={item.item_id} />
+        <FocusFrame visible={focused} />
         {item.nextUp && (
-          <View style={[styles.nextUpBadge, { backgroundColor: accentColor }]}>
+          <View style={[styles.nextUpBadge, { backgroundColor: fillTone(accentColor) }]}>
             <Ionicons name="play-skip-forward" size={11} color="#fff" />
             <Text style={styles.nextUpBadgeText}>SIRADAKİ</Text>
           </View>
@@ -731,7 +733,6 @@ const ContinueWatchingCard = React.memo(function ContinueWatchingCard({ first, i
             />
           </View>
         )}
-        <FocusRing visible={focused && !IS_TIZEN} />
       </CardPressable>
       {menu && <HomeCardMenu kind="history" id={item.item_id} name={cleanIPTVName(item.name)} series={!!item.series_id} onClose={() => setMenu(false)} />}
       {hovered && !IS_TIZEN && (
@@ -798,7 +799,7 @@ const HomePosterCard = React.memo(function HomePosterCard({ first, item, router,
           title={item.kind === "live" ? cleanChannelName(item.name) : cleanIPTVName(item.name)}
           recyclingKey={item.id || item.item_id}
         />
-        <FocusRing visible={focused} />
+        <FocusFrame visible={focused} />
       </CardPressable>
       <Text style={[styles.posterTitle, styles.cardTitle, focused && styles.cardTitleFocused]} numberOfLines={1}>{item.kind === "live" ? cleanChannelName(item.name) : cleanIPTVName(item.name)}</Text>
     </View>
@@ -831,7 +832,7 @@ const ChannelMini = React.memo(function ChannelMini({ first, channel, epg, route
       style={[
         styles.channelCard,
         { borderRadius: radius.md, borderWidth: 4, borderColor: "transparent", padding: 2 },
-        focused && { backgroundColor: "rgba(255,255,255,0.2)" },
+        focused && focusWash(),
         animatedStyle,
       ]}
       onPress={() => {

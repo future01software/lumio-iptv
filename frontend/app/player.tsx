@@ -1,3 +1,4 @@
+import { fillTone } from "@/src/utils/color";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { View, Text, StyleSheet, TouchableOpacity, StatusBar, Platform, Pressable, AppState, BackHandler } from "react-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
@@ -1063,7 +1064,7 @@ export default function Player() {
   // black bars burned into the picture, which no fit mode can remove - zooming crops them.
   const videoFit: "contain" | "cover" | "fill" = resizeMode === "zoom" ? "cover" : resizeMode;
 
-  const { isTVStyle, isPhone, isTV, isLandscape } = useResponsive();
+  const { width: winWidth, isTVStyle, isPhone, isTV, isLandscape } = useResponsive();
   // Channel list layout (a TV has its own): portrait phone = bottom sheet, else left panel.
   const channelsVariant: ChannelsDrawerVariant = isPhone && !isLandscape ? "sheet" : "side";
   const [showMoreMenu, setShowMoreMenu] = useState(false);
@@ -1253,6 +1254,7 @@ export default function Player() {
   }
   function openTracks() {
     setShowTracks(true);
+    if (ON_TV) setShowControls(false); // the remote moves in the panel only
     if (hideTimerRef.current) clearTimeout(hideTimerRef.current);
   }
   const toggleAppFullscreen = React.useCallback(() => {
@@ -1666,6 +1668,7 @@ export default function Player() {
         onPress: () => {
           if (hideTimerRef.current) clearTimeout(hideTimerRef.current);
           setShowEpisodes(true);
+          if (ON_TV) setShowControls(false); // the remote moves in the panel only
         },
         testID: "player-episodes",
       });
@@ -1852,7 +1855,7 @@ export default function Player() {
         <View style={styles.castLayer} pointerEvents="box-none">
           <Ionicons name="tv" size={56} color="#fff" />
           <Text style={styles.castTitle} numberOfLines={2}>{cast.deviceName} cihazında oynatılıyor</Text>
-          <TouchableOpacity style={[styles.retryBtn, { backgroundColor: accentColor }]} onPress={cast.stopCasting} testID="player-cast-stop">
+          <TouchableOpacity style={[styles.retryBtn, { backgroundColor: fillTone(accentColor) }]} onPress={cast.stopCasting} testID="player-cast-stop">
             <Text style={styles.retryText}>Yayını durdur</Text>
           </TouchableOpacity>
         </View>
@@ -1870,11 +1873,11 @@ export default function Player() {
         <View style={styles.center}>
           <Ionicons name="warning" size={40} color={colors.error} />
           <Text style={styles.errText}>{error}</Text>
-          <TouchableOpacity style={[styles.retryBtn, { backgroundColor: accentColor }]} onPress={() => loadSourceAndPlay(String(url || ""))} testID="player-retry">
+          <TouchableOpacity style={[styles.retryBtn, { backgroundColor: fillTone(accentColor) }]} onPress={() => loadSourceAndPlay(String(url || ""))} testID="player-retry">
             <Text style={styles.retryText}>{t("player.retry")}</Text>
           </TouchableOpacity>
           {canUseNativeCodecPlayer && (
-            <TouchableOpacity style={[styles.retryBtn, { backgroundColor: accentColor }]} onPress={() => { setError(null); setBuffering(true); setUseNativeCodecPlayer(true); }} testID="player-native-codec-retry">
+            <TouchableOpacity style={[styles.retryBtn, { backgroundColor: fillTone(accentColor) }]} onPress={() => { setError(null); setBuffering(true); setUseNativeCodecPlayer(true); }} testID="player-native-codec-retry">
               <Text style={styles.retryText}>Gelişmiş oynatıcı ile dene</Text>
             </TouchableOpacity>
           )}
@@ -1948,6 +1951,7 @@ export default function Player() {
           />
 
           <PlayerControlBar
+            title={String((isLive ? cleanChannelName(String(title || "")) : title) || "")}
             isLive={isLive}
             current={current}
             duration={duration}
@@ -1974,7 +1978,7 @@ export default function Player() {
             accentColor={accentColor}
             onInteract={scheduleHide}
             actions={secondaryActions}
-            collapseActions={isPhone}
+            collapseActions={isPhone || (!ON_TV && winWidth < 760)}
             moreOpen={showMoreMenu}
             onToggleMore={() => setShowMoreMenu((v) => !v)}
             volume={

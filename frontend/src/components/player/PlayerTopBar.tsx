@@ -8,6 +8,8 @@ import { TOP_GRADIENT, shadeGradient } from "./styles";
 import { usePlayerSettings } from "@/src/store/player-settings-store";
 import { spacing, font } from "@/src/theme/tokens";
 import { kindLabel } from "@/src/utils/kind-label";
+import { clockText } from "@/src/utils/clock";
+import { ON_TV, tvText } from "@/src/tv/tv-size";
 import { useResponsive } from "@/src/hooks/use-responsive";
 
 type Props = {
@@ -44,8 +46,17 @@ export function PlayerTopBar({
   onInteract,
 }: Props) {
   const { isTV } = useResponsive();
+  if (ON_TV) {
+    // As over live TV: what it is on the left, the time on the right; Back is on the remote.
+    return (
+      <LinearGradient colors={["rgba(0,0,0,0.75)", "rgba(0,0,0,0)"]} style={styles.strip} pointerEvents="none">
+        <Text style={styles.stripText}>{isLive ? liveLabel : kindLabel(kind)}</Text>
+        <Text style={styles.stripText}>{`${new Date().toLocaleDateString("tr-TR", { day: "numeric", month: "long", weekday: "short" })} ${clockText(Date.now())}`}</Text>
+      </LinearGradient>
+    );
+  }
   return (
-    <LinearGradient colors={shadeGradient(TOP_GRADIENT, usePlayerSettings.getState().osdShade) as any} style={[styles.root, isTV && styles.rootTV]} pointerEvents="box-none">
+    <LinearGradient colors={shadeGradient(TOP_GRADIENT, usePlayerSettings.getState().osdShade) as any} style={styles.root} pointerEvents="box-none">
       <PlayerIconButton icon="chevron-down" size={26} onPress={onBack} testID="player-back" accentColor={accentColor} onInteract={onInteract} />
       <View style={styles.titleBlock}>
         <Text style={styles.title} numberOfLines={1}>{title}</Text>
@@ -84,8 +95,9 @@ const styles = StyleSheet.create({
     paddingTop: Platform.OS === "ios" ? 50 : 30,
     paddingBottom: spacing.xl,
   },
-  rootTV: { paddingHorizontal: 56 - spacing.sm, paddingTop: 28 },
+  strip: { height: 130, paddingTop: 32, paddingHorizontal: 56, flexDirection: "row", justifyContent: "space-between" },
+  stripText: { color: "#fff", fontSize: tvText(21, 16), fontWeight: "600" },
   titleBlock: { flex: 1 },
-  title: { color: "#fff", fontSize: font.lg, fontWeight: "700" },
+  title: { color: "#fff", fontSize: font.xl, fontWeight: "800" },
   subtitle: { color: "rgba(255,255,255,0.6)", fontSize: font.sm, fontWeight: "700", letterSpacing: 1 },
 });

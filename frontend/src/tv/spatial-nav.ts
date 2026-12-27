@@ -153,8 +153,18 @@ function mark(el: HTMLElement) {
   const small = el.offsetWidth <= 56 && el.offsetHeight <= 56 && getComputedStyle(el).borderRadius === "0px";
   // Long rows and buttons would grow over their neighbours or out of their box.
   const wide = el.offsetWidth > 240 && !el.querySelector("img");
-  el.setAttribute("data-tvmark", el.dataset.tvpick ? "pick" : el.dataset.tvown ? "own" : el.offsetWidth > 460 || !!el.closest("[data-tvside]") ? "lit" : small ? "icon" : wide ? "wash" : "grow");
+  el.removeAttribute("data-tvmark"); // its style must not count as the button's own colour
+  el.toggleAttribute("data-tvfilled", isFilled(el));
+  el.setAttribute("data-tvmark", el.dataset.tvself || el.closest(".tvl-bar-row") ? "self" : el.dataset.tvpick ? "pick" : el.dataset.tvown ? "own" : el.offsetWidth > 460 || !!el.closest("[data-tvside]") ? "lit" : small ? "icon" : wide ? "wash" : el.querySelector("img") ? "card" : "grow");
   el.addEventListener("blur", () => el.removeAttribute("data-tvmark"), { once: true });
+}
+
+/** Already in a strong colour (the accent one): coloured light would not show on it. */
+function isFilled(el: HTMLElement) {
+  // The page has already dressed it for the remote (focusGrow): then its own light tells.
+  if (el.style.transform.includes("scale")) return el.style.boxShadow.includes("inset");
+  const [r, g, b, a = 1] = (getComputedStyle(el).backgroundColor.match(/[\d.]+/g) ?? []).map(Number);
+  return a > 0.6 && Math.max(r, g, b) - Math.min(r, g, b) > 70;
 }
 
 /**

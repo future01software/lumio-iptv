@@ -1,3 +1,4 @@
+import { fillTone } from "@/src/utils/color";
 import React, { useMemo, useRef, useState, useDeferredValue } from "react";
 import { View, Text, StyleSheet, TextInput, TouchableOpacity } from "react-native";
 import { FlashList } from "@shopify/flash-list";
@@ -131,7 +132,7 @@ export default function Search() {
           {(["all", "live", "movie", "series"] as const).map((t) => (
             <TouchableOpacity
               key={t}
-              style={[styles.tabBtn, tab === t && [styles.tabActive, { backgroundColor: accentColor, borderColor: accentColor }]]}
+              style={[styles.tabBtn, tab === t && [styles.tabActive, { backgroundColor: fillTone(accentColor), borderColor: fillTone(accentColor) }]]}
               onPress={() => setTab(t)}
               testID={`search-tab-${t}`}
             >

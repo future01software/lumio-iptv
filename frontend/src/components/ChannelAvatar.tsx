@@ -10,7 +10,7 @@ import { upper } from "@/src/utils/upper";
 import { buildLogoProxyUrl } from "@/src/utils/logo-proxy";
 
 /** Behind the letters of a channel without a logo: one quiet tone, so that real logos stand out. */
-export const TILE = "#26262C";
+export const TILE = "#262626";
 
 export function channelInitials(name: string) {
   const clean = cleanChannelName(name || "").trim();

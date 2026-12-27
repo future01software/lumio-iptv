@@ -61,5 +61,5 @@ const styles = StyleSheet.create({
     padding: spacing.sm,
     ...(glassPanel as any),
   },
-  row: { flexDirection: "row", flexWrap: "wrap", gap: 4, justifyContent: "flex-end" },
+  row: { flexDirection: "row", flexWrap: "wrap", gap: 6, justifyContent: "center" },
 });

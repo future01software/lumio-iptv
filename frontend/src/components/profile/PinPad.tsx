@@ -1,6 +1,8 @@
+import { focusGrow } from "@/src/theme/focus";
 import { tvFocus } from "@/src/tv/tv-focus";
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import { View, Text, StyleSheet, Pressable, Modal, Platform } from "react-native";
+import { View, Text, StyleSheet, Modal, Platform } from "react-native";
+import { FocusPressable as Pressable } from "@/src/components/FocusPressable";
 import { Ionicons } from "@expo/vector-icons";
 import Animated, { useAnimatedStyle, useSharedValue, withSequence, withTiming } from "react-native-reanimated";
 import { ProfileAvatar, withAlpha } from "@/src/components/profile/ProfileAvatar";
@@ -175,7 +177,7 @@ function PadKey({
       hasTVPreferredFocus={Platform.isTV && preferredFocus} {...tvFocus(!!preferredFocus)}
       style={({ focused, hovered, pressed }: any) => [
         styles.key,
-        (focused || hovered) && { backgroundColor: withAlpha(accent, 0.25), borderColor: accent },
+        (focused || hovered) && focusGrow(),
         pressed && { transform: [{ scale: 0.94 }] },
         disabled && { opacity: 0.35 },
       ]}

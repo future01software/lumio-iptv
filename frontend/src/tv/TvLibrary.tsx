@@ -1,3 +1,4 @@
+import { fillTone } from "@/src/utils/color";
 import React, { useMemo, useState } from "react";
 import { Platform, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
@@ -118,7 +119,7 @@ export function TvLibrary({ initial }: { initial: LibraryTab }) {
           </View>
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips}>
             {TABS.map((t) => (
-              <Pressable key={t.id} onPress={() => setTab(t.id)} style={[styles.chip, t.id === tab && { backgroundColor: accentColor }]} testID={`fav-tab-${t.id}`}>
+              <Pressable key={t.id} onPress={() => setTab(t.id)} style={[styles.chip, t.id === tab && { backgroundColor: fillTone(accentColor) }]} testID={`fav-tab-${t.id}`}>
                 <Text style={[styles.chipText, t.id === tab && { color: "#fff", fontWeight: "800" }]}>{t.label}</Text>
               </Pressable>
             ))}

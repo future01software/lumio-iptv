@@ -173,7 +173,7 @@ export function TvInfoBar({ channel, channels, group, start, accentColor, isPlay
             ))}
           </div>
         )}
-        <div className="tvl-bar-more"><Ionicons name={row === "channels" ? "chevron-down" : "chevron-up"} size={22} color="#C4C8CE" /></div>
+        <div className="tvl-bar-more"><Ionicons name={row === "channels" ? "chevron-down" : "chevron-up"} size={22} color="#D4D4D4" /></div>
       </div>
     </div>
   );

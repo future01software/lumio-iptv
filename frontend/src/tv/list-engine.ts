@@ -396,15 +396,15 @@ export const TV_LIST_CSS = `
   .tvl-cat.on { color: #fff; font-weight: 700; }
   .tvl-cat.on::before { content: ""; position: absolute; left: 0; top: 14px; width: 4px; height: 28px; border-radius: 2px; background: var(--tv-accent); }
   [data-tvlist]:focus .tvl-cat.tvl-cur { color: #fff; }
-  /* The light on the chosen line: components/RowLight.tsx draws the same elsewhere. */
-  .tvl-side::before, .tvl-chan::before, .tvl-cat::after { content: ""; position: absolute; z-index: -1; top: 0; right: 0; bottom: 0; left: 0; border-radius: inherit; opacity: 0; background: linear-gradient(90deg, var(--tv-accent), transparent); }
+  /* The tone of the chosen line: components/RowLight.tsx draws the same elsewhere. */
+  .tvl-side::before, .tvl-chan::before, .tvl-cat::after { content: ""; position: absolute; z-index: -1; top: 0; right: 0; bottom: 0; left: 0; border-radius: inherit; opacity: 0; background: var(--tv-accent); }
   .tvl-side, .tvl-chan, .tvl-cat { z-index: 0; }
-  [data-tvlist]:focus .tvl-cat.tvl-cur::after, [data-tvlist]:focus .tvl-side.tvl-cur::before, [data-tvlist]:focus .tvl-ch.tvl-cur:not(.prog) .tvl-chan::before { opacity: 0.45; }
-  [data-tvlist]:focus .tvl-cat.tvl-cur, [data-tvlist]:focus .tvl-side.tvl-cur { background: rgba(255,255,255,0.10); }
+  [data-tvlist]:focus .tvl-cat.tvl-cur::after, [data-tvlist]:focus .tvl-side.tvl-cur::before, [data-tvlist]:focus .tvl-ch.tvl-cur:not(.prog) .tvl-chan::before { opacity: 0.5; }
+  [data-tvlist]:focus .tvl-cur .tvl-bars > *, [data-tvlist]:focus .tvl-side.tvl-cur .tvl-side-part::after { background: #fff; }
   .tvl-bars { flex: none; display: none; align-items: flex-end; height: 18px; margin-left: 12px; }
   .tvl-bars u { width: 4px; margin-left: 2px; border-radius: 1px; background: var(--tv-accent); }
   .tvl-side.on .tvl-bars, .tvl-ch.on .tvl-bars { display: flex; }
-  .tvl-side-logo, .tvl-logo { background: #26262C; color: #E8E8EC; }
+  .tvl-side-logo, .tvl-logo { background: #262626; color: #E8E8EC; }
   .tvl-side .tvl-side-logo::after, .tvl-logo::after { content: "."; color: var(--tv-accent); }
 
   .tvl-poster { padding: 8px 12px; overflow: visible; }
@@ -416,9 +416,10 @@ export const TV_LIST_CSS = `
   .tvl-note { font-size: 13px; line-height: 18px; height: 18px; color: #9CA3AF; }
   .tvl-part { position: absolute; left: 0; right: 0; bottom: 0; height: 6px; overflow: hidden; border-radius: 0 0 10px 10px; z-index: 1; }
   .tvl-part::after { content: ""; position: absolute; top: 0; bottom: 0; left: 0; width: 100%; transform-origin: 0 0; transform: scaleX(var(--part, 0)); background: var(--tv-accent); }
-  [data-tvlist]:focus .tvl-poster.tvl-cur .tvl-art { transform: scale(1.05); }
+  [data-tvlist]:focus .tvl-poster.tvl-cur .tvl-art { transform: scale(1.08); }
   .tvl-poster.tvl-cur { z-index: 2; }
-  .tvl-art::after { content: ""; position: absolute; left: 12px; right: 12px; bottom: 8px; height: 4px; border-radius: 2px; background: var(--tv-accent); opacity: 0; }
+  /* Around the picture, which keeps its colours: FocusFrame in components/PosterArt.tsx. */
+  .tvl-art::after { content: ""; position: absolute; top: 0; left: 0; right: 0; bottom: 0; border: 4px solid var(--tv-accent); border-radius: 10px; opacity: 0; }
   [data-tvlist]:focus .tvl-poster.tvl-cur .tvl-art::after { opacity: 1; }
   [data-tvlist]:focus .tvl-poster.tvl-cur .tvl-name { color: #fff; }
 
@@ -433,7 +434,7 @@ export const TV_LIST_CSS = `
   .tvl-head span { float: right; margin-right: 12px; font-weight: 500; font-size: 14px; opacity: 0.8; }
   .tvl-ch.on .tvl-title { font-weight: 800; }
   .tvl-ch.on .tvl-chan { background: #262626; }
-  [data-tvlist]:focus .tvl-ch.tvl-cur:not(.prog) .tvl-chan { background: #303036; border-left-color: var(--tv-accent); }
+  [data-tvlist]:focus .tvl-ch.tvl-cur:not(.prog) .tvl-chan { background: #262626; border-left-color: var(--tv-accent); }
   .tvl-time { position: relative; flex: 1; height: 64px; overflow: hidden; box-sizing: border-box; border-bottom: 1px solid #262626; }
   .tvl-strip { position: absolute; top: 0; left: 0; height: 64px; }
   .tvl-prog { position: absolute; top: 0; height: 63px; box-sizing: border-box; padding: 9px 14px 0; border: 1px solid transparent; border-left-color: #262626; overflow: hidden; }
@@ -442,40 +443,40 @@ export const TV_LIST_CSS = `
   .tvl-prog u { position: absolute; left: 0; top: 0; bottom: 0; background: var(--tv-accent); opacity: 0.18; }
   .tvl-prog.past { opacity: 0.45; } .tvl-prog.past.can { opacity: 0.75; border: 1px dashed var(--tv-accent); }
   .tvl-prog.live { background: rgba(255,255,255,0.08); border-color: var(--tv-accent); } .tvl-prog.live b { color: var(--tv-accent); }
-  [data-tvlist]:focus .tvl-cur .tvl-prog.at { background: #3a3a3a; border: 1px solid #3a3a3a; border-bottom: 3px solid var(--tv-accent); opacity: 1; }
+  [data-tvlist]:focus .tvl-cur .tvl-prog.at { background: var(--tv-row); border-color: transparent; opacity: 1; }
   .tvl-none { position: absolute; left: 0; right: 0; top: 6px; bottom: 6px; padding-left: 16px; line-height: 50px; border-radius: 12px; background: rgba(255,255,255,0.03); font-size: 17px; color: #9CA3AF; }
 
   .tvl-over { position: absolute; top: 0; left: 0; right: 0; bottom: 0; z-index: 30; overflow: hidden; color: #fff; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; }
   /* The shade moves with the columns and runs out into the picture. */
-  .tvl-side-cols::before { content: ""; position: absolute; z-index: -1; top: 0; bottom: 0; left: 0; width: 1600px; background: linear-gradient(90deg, rgba(8,8,10,0.97) 0, rgba(8,8,10,0.94) 700px, rgba(8,8,10,0.7) 960px, rgba(8,8,10,0) 1500px); }
+  .tvl-side-cols::before { content: ""; position: absolute; z-index: -1; top: 0; bottom: 0; left: 0; width: 1600px; background: linear-gradient(90deg, rgba(0,0,0,0.97) 0, rgba(0,0,0,0.94) 700px, rgba(0,0,0,0.7) 960px, rgba(0,0,0,0) 1500px); }
   .tvl-side-cols { position: absolute; top: 0; bottom: 0; left: 0; display: flex; transform: translate3d(-320px,0,0); transition: transform 200ms ease-out; will-change: transform; }
   .tvl-over.cats .tvl-side-cols { transform: translate3d(0,0,0); }
   .tvl-side-cats { width: 320px; flex: none; display: flex; flex-direction: column; box-sizing: border-box; padding: 40px 12px 0 24px; }
   .tvl-side-list { width: 500px; flex: none; display: flex; flex-direction: column; box-sizing: border-box; padding: 0 16px 0 24px; }
   .tvl-side-head { flex: none; display: flex; height: 88px; padding: 32px 16px 0 12px; box-sizing: border-box; font-size: 26px; line-height: 40px; }
   .tvl-side-head i { flex: none; margin-right: 12px; font-style: normal; color: var(--tv-accent); } .tvl-side-head b { flex: 1; min-width: 0; font-weight: 800; }
-  .tvl-side-head span { flex: none; margin-left: 16px; font-size: 16px; color: #A3A9B3; }
+  .tvl-side-head span { flex: none; margin-left: 16px; font-size: 16px; color: #9CA3AF; }
   .tvl-side { display: flex; align-items: center; padding: 0 16px 0 14px; border-radius: 10px; border-left: 4px solid transparent; }
   .tvl-side-logo { position: relative; flex: none; width: 72px; height: 48px; margin-right: 16px; border-radius: 6px; overflow: hidden; display: flex; align-items: center; justify-content: center; font-size: 16px; font-weight: 800; }
   .tvl-side-logo img { position: absolute; top: 0; left: 0; width: 72px; height: 48px; object-fit: contain; background: #262626; }
   .tvl-side-text { flex: 1; min-width: 0; }
   .tvl-side-first { display: flex; font-size: 20px; font-weight: 600; line-height: 28px; } .tvl-side-second { display: flex; font-size: 16px; line-height: 22px; }
-  .tvl-side-num { flex: none; margin-right: 10px; color: #A3A9B3; } .tvl-side-name { min-width: 0; flex: 1; }
-  .tvl-side-now { flex: 1; min-width: 0; color: #C4C8CE; }
+  .tvl-side-num { flex: none; margin-right: 10px; color: #9CA3AF; } .tvl-side-name { min-width: 0; flex: 1; }
+  .tvl-side-now { flex: 1; min-width: 0; color: #D4D4D4; }
   .tvl-side-part { position: relative; display: block; height: 3px; margin-top: 5px; border-radius: 2px; overflow: hidden; background: rgba(255,255,255,0.22); }
   .tvl-side-part::after { content: ""; position: absolute; top: 0; bottom: 0; left: 0; width: 100%; transform-origin: 0 0; transform: scaleX(var(--part, 0)); background: var(--tv-accent); }
   .tvl-side.on .tvl-side-name { font-weight: 800; }
   [data-tvlist]:focus .tvl-side.tvl-cur { border-left-color: var(--tv-accent); }
   .tvl-side-info { width: 460px; flex: none; padding: 22px 0 0 28px; }
   .tvl-side-title { display: flex; align-items: center; margin-bottom: 18px; }
-  .tvl-side-channel { font-size: 21px; font-weight: 700; line-height: 28px; } .tvl-side-group { font-size: 16px; line-height: 22px; color: #C4C8CE; }
-  .tvl-side-prog { font-size: 18px; line-height: 48px; color: #E5E7EB; } .tvl-side-prog span { display: inline-block; min-width: 84px; color: #A3A9B3; }
+  .tvl-side-channel { font-size: 21px; font-weight: 700; line-height: 28px; } .tvl-side-group { font-size: 16px; line-height: 22px; color: #D4D4D4; }
+  .tvl-side-prog { font-size: 18px; line-height: 48px; color: #EBEBEB; } .tvl-side-prog span { display: inline-block; min-width: 84px; color: #9CA3AF; }
   .tvl-side-prog.live { color: var(--tv-accent); font-weight: 700; } .tvl-side-prog.live span { color: inherit; } .tvl-side-prog.past { opacity: 0.55; }
-  .tvl-side-card { position: absolute; top: 32px; right: 40px; width: 420px; box-sizing: border-box; padding: 16px 20px; border-radius: 12px; background: rgba(24,24,27,0.85); }
+  .tvl-side-card { position: absolute; top: 32px; right: 40px; width: 420px; box-sizing: border-box; padding: 16px 20px; border-radius: 12px; background: rgba(26,26,26,0.88); }
   .tvl-side-card { transition: opacity 160ms; } .tvl-over.cats .tvl-side-card { opacity: 0; }
-  .tvl-side-empty { padding: 12px; font-size: 18px; color: #A3A9B3; }
+  .tvl-side-empty { padding: 12px; font-size: 18px; color: #9CA3AF; }
   .tvl-side-card b { display: block; font-size: 20px; line-height: 28px; }
-  .tvl-side-when { display: flex; align-items: center; margin-top: 4px; font-size: 16px; line-height: 24px; color: #C4C8CE; }
+  .tvl-side-when { display: flex; align-items: center; margin-top: 4px; font-size: 16px; line-height: 24px; color: #D4D4D4; }
   .tvl-side-when .tvl-side-part { flex: 1; margin: 0 14px; }
 
   .tvl-bar { position: absolute; top: 0; left: 0; right: 0; bottom: 0; z-index: 30; color: #fff; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; }
@@ -484,22 +485,21 @@ export const TV_LIST_CSS = `
   .tvl-bar-info { display: flex; align-items: center; padding: 0 56px; min-height: 104px; }
   .tvl-bar-logo { flex: none; width: 120px; height: 90px; margin-right: 28px; border-radius: 10px; overflow: hidden; display: flex; align-items: center; justify-content: center; }
   .tvl-bar-title { font-size: 28px; line-height: 38px; font-weight: 800; }
-  .tvl-bar-line { font-size: 18px; line-height: 30px; color: #D4D7DC; } .tvl-bar-line span { margin-right: 22px; }
+  .tvl-bar-line { font-size: 18px; line-height: 30px; color: #D4D4D4; } .tvl-bar-line span { margin-right: 22px; }
   .tvl-bar-line em { display: inline-block; margin-right: 8px; padding: 0 8px; border-radius: 5px; font-style: normal; font-size: 13px; line-height: 22px; font-weight: 800; color: #fff; background: rgba(255,255,255,0.2); }
   .tvl-bar-part { height: 4px; margin: 16px 56px 18px; }
   .tvl-bar-row { display: flex; padding: 8px 56px; overflow: hidden; scroll-padding: 0 56px; }
-  .tvl-bar-row button { position: relative; flex: none; width: 164px; height: 122px; margin: 0 12px 0 0; padding: 10px 10px 8px; box-sizing: border-box; border: 0; outline: none; border-radius: 12px; overflow: hidden; display: flex; flex-direction: column; align-items: center; justify-content: space-between; color: #D4D7DC; font-family: inherit; background: rgba(52,54,60,0.88); }
+  .tvl-bar-row button { position: relative; flex: none; width: 164px; height: 122px; margin: 0 12px 0 0; padding: 10px 10px 8px; box-sizing: border-box; border: 0; outline: none; border-radius: 12px; overflow: hidden; display: flex; flex-direction: column; align-items: center; justify-content: space-between; color: #D4D4D4; font-family: inherit; background: rgba(255,255,255,0.10); }
   .tvl-bar-row.buttons { justify-content: center; } .tvl-bar-row.buttons button { width: 136px; height: 122px; padding-top: 22px; }
   .tvl-bar-row b { max-width: 100%; font-size: 15px; line-height: 22px; font-weight: 600; }
   .tvl-bar-pic { width: 120px; height: 62px; margin-top: 4px; border-radius: 6px; overflow: hidden; display: flex; align-items: center; justify-content: center; }
-  .tvl-bar-row button:focus { color: #fff; background: rgb(98,101,110); transform: scale(1.06); z-index: 1; }
-  .tvl-bar-row button:focus::after { content: ""; position: absolute; left: 14px; right: 14px; bottom: 0; height: 4px; border-radius: 2px; background: var(--tv-accent); }
+  .tvl-bar-row button:focus { color: #fff; background: var(--tv-fill); transform: scale(1.06); z-index: 1; }
   .tvl-bar-more { height: 24px; margin-top: 2px; display: flex; justify-content: center; }
 
   .tvl-ruler { position: relative; height: 44px; flex: none; overflow: hidden; background: #1A1A1A; border-bottom: 1px solid #262626; color: #9CA3AF; font: 600 17px/44px -apple-system, BlinkMacSystemFont, Roboto, Arial, sans-serif; }
   .tvl-ruler .tvl-strip { height: 44px; left: 400px; }
   .tvl-ruler .tvl-strip span { position: absolute; top: 0; padding-left: 8px; border-left: 1px solid #262626; }
-  .tvl-ruler .tvl-strip em { position: absolute; top: 8px; width: 72px; white-space: nowrap; height: 28px; line-height: 28px; border-radius: 14px; text-align: center; font-style: normal; font-size: 15px; font-weight: 800; color: #fff; background: var(--tv-accent); }
+  .tvl-ruler .tvl-strip em { position: absolute; top: 8px; width: 72px; white-space: nowrap; height: 28px; line-height: 28px; border-radius: 14px; text-align: center; font-style: normal; font-size: 15px; font-weight: 800; color: #fff; background: var(--tv-fill); }
   .tvl-head { display: flex; } .tvl-head b { flex: 1; min-width: 0; margin-right: 10px; color: #fff; font-size: 19px; }
   .tvl-head { position: absolute; left: 0; top: 0; width: 399px; height: 44px; padding-left: 12px; box-sizing: border-box; background: #1A1A1A; border-right: 1px solid #262626; }
   .tvl-now { position: absolute; top: 44px; bottom: 0; width: 2px; background: var(--tv-accent); pointer-events: none; }

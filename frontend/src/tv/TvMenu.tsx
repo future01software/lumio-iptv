@@ -1,3 +1,4 @@
+import { focusWash } from "@/src/theme/focus";
 import React, { useEffect } from "react";
 import { Modal, Pressable, StyleSheet, Text, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
@@ -44,7 +45,7 @@ export function TvMenu({ title, note, items, onClose }: { title: string; note?: 
                 i.onPress();
               }}
               hasTVPreferredFocus={n === 0}
-              style={({ focused, hovered }: any) => [styles.item, (focused || hovered) && styles.itemOn]}
+              style={({ focused, hovered }: any) => [styles.item, (focused || hovered) && focusWash()]}
               testID={`tv-menu-${n}`}
             >
               <Ionicons name={i.icon} size={tvSize(24, 20)} color="#fff" />
@@ -63,6 +64,5 @@ const styles = StyleSheet.create({
   title: { color: "#fff", fontSize: tvText(24, 19), fontWeight: "800", marginHorizontal: 16, marginTop: 10 },
   note: { color: "#9CA3AF", fontSize: tvText(17, 13), marginHorizontal: 16, marginTop: 4 },
   item: { flexDirection: "row", alignItems: "center", gap: 16, height: tvSize(60, 46), paddingHorizontal: 16, borderRadius: 10, marginTop: 6 },
-  itemOn: { backgroundColor: "rgba(255,255,255,0.14)" },
   label: { color: "#fff", fontSize: tvText(20, 15), fontWeight: "600" },
 });

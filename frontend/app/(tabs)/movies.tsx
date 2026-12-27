@@ -29,11 +29,10 @@ import { useResponsive } from "@/src/hooks/use-responsive";
 import { useI18n } from "@/src/store/i18n-store";
 import { useTheme } from "@/src/store/theme-store";
 import { filterMovies } from "@/src/utils/content-filter";
-import { PosterArt, FocusRing, CARD_GUTTER } from "@/src/components/PosterArt";
+import { PosterArt, FocusFrame, POSTER_GROW, CARD_GUTTER } from "@/src/components/PosterArt";
 import { SideCategories } from "@/src/components/SideItem";
 import { SideSearch } from "@/src/components/SideSearch";
 import { PhoneCategoryBar, prettyGroup } from "@/src/components/PhoneCategoryBar";
-import { focusScale } from "@/src/utils/perf";
 import { colors, spacing, radius, font as baseFont, screenBackground } from "@/src/theme/tokens";
 import { cleanIPTVName } from "@/src/utils/clean-name";
 
@@ -59,6 +58,7 @@ const WEB_GRID_PROPS = (cols: number) => ({
 function MovieCard({ item, first, index, list, router, COL, GAP, gutter = CARD_GUTTER }: any) {
   const entered = useEntered("movies", !!first);
   const [focused, setFocused] = useState(false);
+  const [hovered, setHovered] = useState(false);
   const { hasTVPreferredFocus, onFocusRemember } = useRememberedFocus(item.id);
   const title = cleanIPTVName(item.name);
   return (
@@ -66,13 +66,15 @@ function MovieCard({ item, first, index, list, router, COL, GAP, gutter = CARD_G
       <CardPressable
         onFocus={() => { setFocused(true); onFocusRemember(); centreOn(list, index); }}
         onBlur={() => setFocused(false)}
+        onHoverIn={() => setHovered(true)}
+        onHoverOut={() => setHovered(false)}
         onPress={() => router.push({ pathname: "/movie/[id]", params: { id: item.id } })}
-        style={[{ width: "100%", ...ratioBox(2 / 3) }, focused && { transform: [{ scale: focusScale(1.05) }] }]}
+        style={[{ width: "100%", ...ratioBox(2 / 3) }, focused && { transform: [{ scale: POSTER_GROW }] }]}
         focusable={true}
         hasTVPreferredFocus={entered || hasTVPreferredFocus}
       >
         <PosterArt style={ratioFill} uri={item.logo} title={title} recyclingKey={item.id} />
-        {focused && <FocusRing visible />}
+        <FocusFrame visible={focused || hovered} />
       </CardPressable>
       <LightText style={[styles.cardName, focused && styles.cardNameFocused]} numberOfLines={2} ellipsizeMode="tail">{title}</LightText>
     </LightView>

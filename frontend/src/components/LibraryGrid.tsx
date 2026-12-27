@@ -2,7 +2,7 @@ import { useEntered } from "@/src/tv/enter-content";
 import React, { useState } from "react";
 import { FlatList, StyleSheet, Text, View } from "react-native";
 import { FocusPressable } from "@/src/components/FocusPressable";
-import { CARD_GUTTER, FocusRing, PosterArt } from "@/src/components/PosterArt";
+import { CARD_GUTTER, FocusFrame, POSTER_GROW, PosterArt } from "@/src/components/PosterArt";
 import { rightClick } from "@/src/components/SideItem";
 import { useResponsive } from "@/src/hooks/use-responsive";
 import { tvText } from "@/src/tv/tv-size";
@@ -34,16 +34,16 @@ export function LibraryGrid<T extends Card>({ items, accentColor, note, progress
                 hasTVPreferredFocus={entered && index === 0}
                 onPress={() => onOpen(item)}
                 onLongPress={() => onHold(item)}
-                style={({ focused }: any) => [{ width: "100%", aspectRatio: 2 / 3 }, focused && { transform: [{ scale: 1.05 }] }]}
+                style={({ focused }: any) => [{ width: "100%", aspectRatio: 2 / 3 }, focused && { transform: [{ scale: POSTER_GROW }] }]}
                 testID={`fav-item-${item.id}`}
               >
                 {({ focused }: any) => (
                   <>
                     <PosterArt uri={item.logo} title={item.name} contentFit={item.kind === "live" ? "contain" : "cover"} recyclingKey={item.id} />
+                    <FocusFrame visible={focused} />
                     {progress(item) > 0 && (
                       <View style={styles.track}><View style={{ width: `${progress(item) * 100}%`, height: "100%", backgroundColor: accentColor }} /></View>
                     )}
-                    <FocusRing visible={focused} />
                   </>
                 )}
               </FocusPressable>
