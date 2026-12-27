@@ -4,26 +4,19 @@ import React, { useState } from "react";
 import { View, Text, StyleSheet, StyleProp, ViewStyle, TextStyle, ImageStyle } from "react-native";
 import { Image } from "expo-image";
 import { cleanChannelName } from "@/src/utils/clean-name";
+import { useTheme } from "@/src/store/theme-store";
 import { ownLogo } from "@/src/utils/generic-logos";
 import { buildLogoProxyUrl } from "@/src/utils/logo-proxy";
 
-// Deterministic, Netflix/Spotify-style color per channel name so channels
-// without a tvg-logo in the playlist still get a distinct, non-generic tile
-// instead of a plain grey "tv" icon.
-const PALETTE = ["#E53935", "#8E24AA", "#3949AB", "#00897B", "#43A047", "#FB8C00", "#6D4C41", "#546E7A", "#D81B60", "#1E88E5"];
-
-export function channelColor(name: string) {
-  let hash = 0;
-  for (let i = 0; i < name.length; i++) hash = (hash * 31 + name.charCodeAt(i)) >>> 0;
-  return PALETTE[hash % PALETTE.length];
-}
+/** Behind the letters of a channel without a logo: one quiet tone, so that real logos stand out. */
+export const TILE = "#26262C";
 
 export function channelInitials(name: string) {
   const clean = cleanChannelName(name || "").trim();
   const words = clean.split(/\s+/).filter(Boolean);
   if (words.length === 0) return "?";
-  if (words.length === 1) return words[0].slice(0, 2).toUpperCase();
-  return (words[0][0] + words[1][0]).toUpperCase();
+  if (words.length === 1) return words[0].slice(0, 2).toLocaleUpperCase("tr");
+  return (words[0][0] + words[1][0]).toLocaleUpperCase("tr");
 }
 
 export function ChannelAvatar({
@@ -40,6 +33,7 @@ export function ChannelAvatar({
   textStyle?: StyleProp<TextStyle>;
 }) {
   const allowed = useArtworkAllowed();
+  const accent = useTheme((s) => s.accentColor);
   const logo = ownLogo(given);
   const [failed, setFailed] = useState<string | null>(null);
   if (logo && failed !== logo) {
@@ -60,15 +54,16 @@ export function ChannelAvatar({
     );
   }
   return (
-    <View style={[styles.badge, { backgroundColor: channelColor(name || "?") }, style]}>
+    <View style={[styles.badge, style]}>
       <Text style={[styles.badgeText, textStyle]} numberOfLines={1}>
         {channelInitials(name)}
+        <Text style={{ color: accent }}>.</Text>
       </Text>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  badge: { alignItems: "center", justifyContent: "center", width: "100%", height: "100%" },
-  badgeText: { color: "#fff", fontWeight: "800" },
+  badge: { alignItems: "center", justifyContent: "center", width: "100%", height: "100%", backgroundColor: TILE },
+  badgeText: { color: "#E8E8EC", fontWeight: "800" },
 });

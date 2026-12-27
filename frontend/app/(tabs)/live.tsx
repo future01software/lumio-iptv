@@ -13,13 +13,14 @@ import { useProfiles } from "@/src/store/profile-store";
 import { useI18n } from "@/src/store/i18n-store";
 import { filterChannels } from "@/src/utils/content-filter";
 import { sortLiveGroups } from "@/src/utils/sort-groups";
+import { RowLight } from "@/src/components/RowLight";
 import { cleanChannelName } from "@/src/utils/clean-name";
 import { useTheme } from "@/src/store/theme-store";
 import { useResponsive } from "@/src/hooks/use-responsive";
 import { colors, spacing, radius, font, screenBackground } from "@/src/theme/tokens";
 import type { Channel } from "@/src/types/iptv";
 import LiveTVDesktop from "@/src/components/LiveTVDesktop";
-import { ChannelAvatar } from "@/src/components/ChannelAvatar";
+import { ChannelAvatar, TILE } from "@/src/components/ChannelAvatar";
 import { prettyGroup } from "@/src/components/PhoneCategoryBar";
 function CategoryChip({ g, activeGroup, setGroup, onHold, t, accentColor, ALL, FAVS }: any) {
   const [focused, setFocused] = useState(false);
@@ -56,7 +57,7 @@ function ChannelRowItem({ item, index, epgByChannel, favorites, pushRecent, rout
       onBlur={() => setFocused(false)}
       style={[
         styles.channelRow,
-        focused && { backgroundColor: "rgba(255,255,255,0.1)", borderRadius: radius.md, borderWidth: 2, borderColor: accentColor }
+        focused && { borderRadius: radius.md, overflow: "hidden" }
       ]}
       onPress={() => {
         pushRecent(item.id);
@@ -66,7 +67,7 @@ function ChannelRowItem({ item, index, epgByChannel, favorites, pushRecent, rout
       testID={`channel-row-${item.id}`}
       focusable={true}
     >
-      <Text style={styles.channelNum}>{item.number ? String(item.number).padStart(3, "0") : String(index + 1).padStart(3, "0")}</Text>
+      {focused && <RowLight color={accentColor} />}
       <View style={styles.logoBox}>
         <ChannelAvatar
           name={item.name}
@@ -79,9 +80,9 @@ function ChannelRowItem({ item, index, epgByChannel, favorites, pushRecent, rout
       <View style={{ flex: 1 }}>
         <Text style={styles.chName} numberOfLines={1}>{cleanChannelName(item.name)}</Text>
         {current ? (
-          <Text style={styles.chEpg} numberOfLines={1}>● {current.title}</Text>
+          <Text style={styles.chEpg} numberOfLines={1}>{`${item.number || index + 1}   ${current.title}`}</Text>
         ) : (
-          <Text style={styles.chEpgMuted} numberOfLines={1}>{item.group ? prettyGroup(item.group) : t("player.live")}</Text>
+          <Text style={styles.chEpgMuted} numberOfLines={1}>{`${item.number || index + 1}   ${item.group ? prettyGroup(item.group) : t("player.live")}`}</Text>
         )}
         {next && (
           <Text style={styles.chEpgNext} numberOfLines={1}>{t("common.next")}: {next.title}</Text>
@@ -294,8 +295,7 @@ const styles = StyleSheet.create({
   chipText: { color: colors.onSurfaceSecondary, fontSize: font.sm, fontWeight: "600" },
   chipTextActive: { color: colors.onBrandPrimary },
   channelRow: { flexDirection: "row", alignItems: "center", gap: spacing.sm, paddingHorizontal: spacing.lg, paddingVertical: 6, borderWidth: 2, borderColor: "transparent" },
-  channelNum: { color: colors.textMuted, fontSize: font.sm, width: 32, fontVariant: ["tabular-nums"] },
-  logoBox: { width: 36, height: 36, borderRadius: radius.sm, backgroundColor: colors.surfaceSecondary, alignItems: "center", justifyContent: "center", borderWidth: 1, borderColor: colors.border, overflow: "hidden" },
+  logoBox: { width: 54, height: 36, borderRadius: radius.sm, backgroundColor: TILE, alignItems: "center", justifyContent: "center", overflow: "hidden" },
   logoImg: { width: "75%", height: "75%" },
   chName: { color: colors.onSurface, fontSize: font.base, fontWeight: "600" },
   chEpg: { color: colors.success, fontSize: 12, marginTop: 1 },

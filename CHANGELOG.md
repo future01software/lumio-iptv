@@ -1,5 +1,21 @@
 # Yenilikler / What's new
 
+## 1.3.2
+
+Android TV ve Android telefon için ilk indirilebilir `.apk` dosyaları.
+The first Android packages to download, for TVs and phones.
+
+- **Yeni kanal listesi:** seçili satıra soldan ışık vurur, liste sağa doğru yayına karışır. Kategoriler
+  ve TV rehberi de aynı görünür.
+- Sağlayıcının bütün kanallarının başına yazdığı kendi adı listede gösterilmez; kanalın adı kalır.
+- Logosu olmayan kanallar rastgele renkler yerine tek, sakin bir rozetle durur.
+- Mac, Windows ve telefonda izlerken açılan liste sadeleşti: kategori adına basınca kategoriler ve
+  arama gelir.
+
+### In short (English)
+- A new look for channel lists on every device; the provider's own name in front of every channel is
+  left out; the list over the player opens the categories from its title.
+
 ## 1.3.1
 
 Samsung TV'deki düzen Android TV, Mac ve Windows'a da geldi: aynı menü, ayarlar, yazılar ve renkler.

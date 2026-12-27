@@ -1,5 +1,4 @@
 import { useEntered } from "@/src/tv/enter-content";
-import { focusGrow } from "@/src/theme/focus";
 import { IS_TIZEN } from "@/src/tv/is-tizen";
 import React, { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import {
@@ -8,7 +7,6 @@ import {
   StyleSheet,
   Pressable,
   FlatList,
-  ScrollView,
   TextInput,
   Platform,
   Animated,
@@ -19,7 +17,9 @@ import { BlurView } from "expo-blur";
 import { Ionicons } from "@expo/vector-icons";
 import { SafeAreaView } from "react-native-safe-area-context";
 
-import { ChannelAvatar } from "@/src/components/ChannelAvatar";
+import { LinearGradient } from "expo-linear-gradient";
+import { PlayingBars, RowLight } from "@/src/components/RowLight";
+import { ChannelAvatar, TILE } from "@/src/components/ChannelAvatar";
 import { prettyGroup } from "@/src/components/PhoneCategoryBar";
 import { useIPTV, currentEPG, getEpgNow } from "@/src/store/iptv-store";
 import { useProfiles } from "@/src/store/profile-store";
@@ -152,62 +152,23 @@ export function PlayerChannelsDrawer(props: Props) {
 // ---------------------------------------------------------------------------
 // Shared pieces
 
+const TV_SHADE = ["rgba(8,8,10,0.97)", "rgba(8,8,10,0.94)", "rgba(8,8,10,0.72)", "rgba(8,8,10,0)"] as const;
+
+/** The open category and how many channels it holds. */
+function PanelHead({ title, count }: { title: string; count: number }) {
+  return (
+    <View style={styles.head}>
+      <Text style={styles.headTitle} numberOfLines={1}>{title}</Text>
+      <Text style={styles.headCount}>{`${count} kanal`}</Text>
+    </View>
+  );
+}
+
 function EdgeTab({ onPress }: { onPress: () => void }) {
   return (
     <Pressable style={styles.edgeTab} onPress={onPress} hitSlop={10} testID="player-channels-tab">
       <Ionicons name="list" size={20} color="#fff" />
     </Pressable>
-  );
-}
-
-function CategoryChips({ groups, group, setGroup, accentColor, large, selectOnFocus }: {
-  groups: string[];
-  group: string;
-  setGroup: (g: string) => void;
-  accentColor: string;
-  large?: boolean;
-  selectOnFocus?: boolean;
-}) {
-  const { t } = useI18n();
-  // Keep the active category in view (it may be far to the right when the list opens).
-  const scrollRef = useRef<ScrollView>(null);
-  const offsets = useRef<Record<string, number>>({});
-  const scrollToActive = (g: string) => {
-    const x = offsets.current[g];
-    if (x != null) scrollRef.current?.scrollTo({ x: Math.max(0, x - 24), animated: true });
-  };
-  useEffect(() => {
-    scrollToActive(group);
-  }, [group]);
-
-  return (
-    <ScrollView ref={scrollRef} horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips}>
-      {groups.map((g) => {
-        const active = g === group;
-        return (
-          <Pressable
-            key={g}
-            onLayout={(e) => {
-              offsets.current[g] = e.nativeEvent.layout.x;
-              if (g === group) scrollToActive(g);
-            }}
-            focusable
-            onFocus={selectOnFocus ? () => setGroup(g) : undefined}
-            onPress={() => setGroup(g)}
-            style={({ focused }: any) => [
-              styles.chip,
-              large && styles.chipLarge,
-              active && { backgroundColor: accentColor, borderColor: accentColor },
-              focused && focusGrow,
-            ]}
-          >
-            <Text style={[styles.chipText, large && styles.chipTextLarge, active && styles.chipTextActive]} numberOfLines={1}>
-              {groupLabel(g, t)}
-            </Text>
-          </Pressable>
-        );
-      })}
-    </ScrollView>
   );
 }
 
@@ -235,6 +196,47 @@ function SearchField({ value, onChange }: { value: string; onChange: (v: string)
   );
 }
 
+type Browser = ReturnType<typeof useChannelBrowser>;
+
+/** The open category; a press on it brings the categories, as Left does on a TV. */
+function BrowserHeader({ browser, cats, setCats, accentColor, onClose }: {
+  browser: Browser; cats: boolean; setCats: (v: boolean) => void; accentColor: string; onClose: () => void;
+}) {
+  const { t } = useI18n();
+  return (
+    <View style={styles.header}>
+      <Pressable style={styles.headerOpen} onPress={() => { browser.setSearch(""); setCats(!cats); }} testID="player-channels-categories">
+        {!cats && <Ionicons name="chevron-back" size={20} color={accentColor} />}
+        <Text style={styles.headerTitle} numberOfLines={1}>{cats ? "Kategoriler" : groupLabel(browser.group, t)}</Text>
+        {!cats && <Text style={styles.headCount}>{`${browser.list.length} kanal`}</Text>}
+      </Pressable>
+      <Pressable onPress={onClose} hitSlop={10} testID="player-channels-close">
+        <Ionicons name="close" size={22} color="#fff" />
+      </Pressable>
+    </View>
+  );
+}
+
+/** The channels, or the categories with the search above them. */
+function BrowserBody({ browser, cats, setCats, selectedId, accentColor, onSelect, highlighted }: {
+  browser: Browser; cats: boolean; setCats: (v: boolean) => void; selectedId?: string; accentColor: string;
+  onSelect: (c: Channel) => void; highlighted?: number;
+}) {
+  const { t } = useI18n();
+  return (
+    <>
+      {cats && <View style={styles.sideTools}><SearchField value={browser.search} onChange={browser.setSearch} /></View>}
+      {cats && !browser.search ? (
+        <View style={styles.cats}>
+          <SideCategories items={browser.groups} active={browser.group} label={(g) => groupLabel(g, t)} accentColor={accentColor} onSelect={(g) => { browser.setGroup(g); setCats(false); }} />
+        </View>
+      ) : (
+        <ChannelList browser={browser} selectedId={selectedId} accentColor={accentColor} onSelect={onSelect} highlighted={highlighted} />
+      )}
+    </>
+  );
+}
+
 const ROW_HEIGHT = tvSize(84, 64);
 
 const ChannelRow = React.memo(function ChannelRow({ item, index, selected, highlighted, isFav, accentColor, onSelect, onFocus, first, claim }: {
@@ -258,33 +260,31 @@ const ChannelRow = React.memo(function ChannelRow({ item, index, selected, highl
       onPress={() => onSelect(item)}
       style={({ focused, hovered }: any) => [
         styles.row,
-        (hovered || highlighted) && styles.rowHover,
-        selected && styles.rowSelected,
-        (focused || highlighted) && { backgroundColor: "rgba(255,255,255,0.2)" },
+        hovered && styles.rowHover,
       ]}
     >
       {({ focused }: any) => (<>
-      {selected && <View style={[styles.rowMarker, { backgroundColor: accentColor }]} />}
-      <Text style={styles.rowNum}>{item.number || index + 1}</Text>
+      {(focused || highlighted) && <RowLight color={accentColor} />}
+      {(focused || highlighted) && <View style={[styles.rowMarker, { backgroundColor: accentColor }]} />}
       <View style={styles.rowLogo}>
-        <ChannelAvatar name={item.name} logo={item.logo} imageStyle={styles.logoImg} textStyle={{ fontSize: 12 }} />
+        <ChannelAvatar name={item.name} logo={item.logo} imageStyle={styles.logoImg} textStyle={{ fontSize: tvText(16, 13) }} />
       </View>
       <View style={{ flex: 1, minWidth: 0 }}>
-        <Text style={[styles.rowName, selected && !focused && !highlighted && { color: accentColor }]} numberOfLines={1}>
+        <Text style={[styles.rowName, selected && styles.rowPlaying]} numberOfLines={1}>
           {cleanChannelName(item.name)}
         </Text>
-        {now ? (
-          <>
-            <Text style={styles.rowProg} numberOfLines={1}>{now.title}</Text>
+        <Text style={styles.rowProg} numberOfLines={1}>
+          <Text style={styles.rowNum}>{item.number || index + 1}</Text>
+          {now ? `   ${now.title}` : ""}
+        </Text>
+        {now && (
             <View style={styles.track}>
               <View style={[styles.fill, { width: `${Math.round(progressOf(now) * 100)}%`, backgroundColor: accentColor }]} />
             </View>
-          </>
-        ) : (
-          !!item.group && <Text style={styles.rowProg} numberOfLines={1}>{prettyGroup(item.group)}</Text>
         )}
       </View>
       {isFav && <Ionicons name="heart" size={14} color={accentColor} style={{ marginLeft: 6 }} />}
+      {selected && <PlayingBars color={accentColor} />}
       </>)}
     </FocusPressable>
   );
@@ -360,6 +360,8 @@ const ChannelList = React.memo(function ChannelList({ browser, selectedId, accen
 // Desktop / tablet: left side panel
 
 function ChannelSidePanel({ open, onToggle, onClose, channels, selectedId, onSelect, accentColor }: Props) {
+  const [cats, setCats] = useState(false);
+  useEffect(() => setCats(false), [open]);
   const browser = useChannelBrowser(channels, selectedId, open);
   const [highlighted, setHighlighted] = useState(-1);
   useCloseOnBack(open, onClose);
@@ -369,8 +371,8 @@ function ChannelSidePanel({ open, onToggle, onClose, channels, selectedId, onSel
   }, [open, browser.group, browser.search]);
 
   // Keyboard (Mac / PC): C toggles, Esc closes, arrows + Enter pick a channel.
-  const keyState = useRef({ open, highlighted, list: browser.list, selectedIndex: browser.selectedIndex, onToggle, onClose, onSelect });
-  keyState.current = { open, highlighted, list: browser.list, selectedIndex: browser.selectedIndex, onToggle, onClose, onSelect };
+  const keyState = useRef({ open, cats, highlighted, list: browser.list, selectedIndex: browser.selectedIndex, onToggle, onClose, onSelect });
+  keyState.current = { open, cats, highlighted, list: browser.list, selectedIndex: browser.selectedIndex, onToggle, onClose, onSelect };
   useEffect(() => {
     if (Platform.OS !== "web" || typeof window === "undefined") return;
     const onKeyDown = (e: KeyboardEvent) => {
@@ -387,6 +389,10 @@ function ChannelSidePanel({ open, onToggle, onClose, channels, selectedId, onSel
       if (e.key === "Escape" || (!typing && isC)) {
         e.preventDefault();
         s.onClose();
+      } else if (!typing && (e.key === "ArrowLeft" || e.key === "ArrowRight")) {
+        e.preventDefault();
+        e.stopPropagation();
+        setCats(e.key === "ArrowLeft");
       } else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
         e.preventDefault();
         if (!s.list.length) return;
@@ -407,18 +413,8 @@ function ChannelSidePanel({ open, onToggle, onClose, channels, selectedId, onSel
     <View style={styles.sideOverlay} pointerEvents="box-none">
       <SafeAreaView edges={["top", "bottom", "left"]} style={styles.sidePanel} testID="player-channels-panel">
         <BlurView intensity={glassPanel.blurIntensity} tint={glassPanel.blurTint} style={StyleSheet.absoluteFillObject} />
-        <View style={styles.header}>
-          <Text style={styles.headerTitle}>Kanallar</Text>
-          {Platform.OS === "web" && <Text style={styles.headerHint}>C · Esc · ↑↓</Text>}
-          <Pressable onPress={onClose} hitSlop={10} testID="player-channels-close">
-            <Ionicons name="close" size={22} color="#fff" />
-          </Pressable>
-        </View>
-        <View style={styles.sideTools}>
-          <SearchField value={browser.search} onChange={browser.setSearch} />
-          <CategoryChips groups={browser.groups} group={browser.group} setGroup={browser.setGroup} accentColor={accentColor} />
-        </View>
-        <ChannelList browser={browser} selectedId={selectedId} accentColor={accentColor} onSelect={onSelect} highlighted={highlighted} />
+        <BrowserHeader browser={browser} cats={cats} setCats={setCats} accentColor={accentColor} onClose={onClose} />
+        <BrowserBody browser={browser} cats={cats} setCats={setCats} selectedId={selectedId} accentColor={accentColor} onSelect={onSelect} highlighted={highlighted} />
       </SafeAreaView>
       <Pressable style={styles.backdrop} onPress={onClose} />
     </View>
@@ -446,11 +442,12 @@ function AndroidTvColumns({ channels, selectedId, onSelect: select, accentColor,
   const coming = (programmes || []).filter((p) => Date.parse(p.stop) > now).slice(0, 12);
   return (
     <View style={styles.tvOverlay} testID="player-channels-panel">
+      <LinearGradient colors={TV_SHADE} locations={[0, 0.3, 0.62, 1]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={StyleSheet.absoluteFill} pointerEvents="none" />
       <View style={styles.tvCats}>
         <SideCategories scope="player" items={browser.groups} active={browser.group} label={(g) => groupLabel(g, t)} accentColor={accentColor} onSelect={(g) => { setPicked(true); browser.setGroup(g); }} />
       </View>
       <View style={styles.tvList}>
-        <Text style={styles.tvHead} numberOfLines={1}>{groupLabel(browser.group, t)}</Text>
+        <PanelHead title={groupLabel(browser.group, t)} count={browser.list.length} />
         <ChannelList browser={browser} selectedId={selectedId} accentColor={accentColor} onSelect={onSelect} onFocus={setShown} claim={!picked} />
       </View>
       {!!shown && (
@@ -479,6 +476,8 @@ function TvSidePanel({ open, onClose, channels, selectedId, onSelect, accentColo
 // Phone (portrait): bottom sheet
 
 function ChannelSheet({ open, onToggle, onClose, channels, selectedId, onSelect, accentColor }: Props) {
+  const [cats, setCats] = useState(false);
+  useEffect(() => setCats(false), [open]);
   const browser = useChannelBrowser(channels, selectedId, open);
   useCloseOnBack(open, onClose);
   const drag = useRef(new Animated.Value(0)).current;
@@ -508,19 +507,10 @@ function ChannelSheet({ open, onToggle, onClose, channels, selectedId, onSelect,
         <BlurView intensity={glassPanel.blurIntensity} tint={glassPanel.blurTint} style={StyleSheet.absoluteFillObject} />
         <View {...pan.panHandlers} style={styles.sheetGrab}>
           <View style={styles.sheetHandle} />
-          <View style={styles.sheetHeader}>
-            <Text style={styles.headerTitle}>Kanallar</Text>
-            <Pressable onPress={onClose} hitSlop={10}>
-              <Ionicons name="close" size={22} color="#fff" />
-            </Pressable>
-          </View>
-        </View>
-        <View style={styles.sideTools}>
-          <SearchField value={browser.search} onChange={browser.setSearch} />
-          <CategoryChips groups={browser.groups} group={browser.group} setGroup={browser.setGroup} accentColor={accentColor} />
+          <BrowserHeader browser={browser} cats={cats} setCats={setCats} accentColor={accentColor} onClose={onClose} />
         </View>
         <SafeAreaView edges={["bottom"]} style={{ flex: 1 }}>
-          <ChannelList browser={browser} selectedId={selectedId} accentColor={accentColor} onSelect={onSelect} />
+          <BrowserBody browser={browser} cats={cats} setCats={setCats} selectedId={selectedId} accentColor={accentColor} onSelect={onSelect} />
         </SafeAreaView>
       </Animated.View>
     </View>
@@ -528,12 +518,15 @@ function ChannelSheet({ open, onToggle, onClose, channels, selectedId, onSelect,
 }
 
 const styles = StyleSheet.create({
-  tvOverlay: { ...StyleSheet.absoluteFillObject, zIndex: 30, flexDirection: "row", backgroundColor: "rgba(0,0,0,0.35)" },
-  tvCats: { width: 320, paddingTop: 40, paddingLeft: 24, paddingRight: 12, backgroundColor: "rgba(5,5,5,0.92)" },
-  tvList: { width: 500, paddingHorizontal: 16, backgroundColor: "rgba(18,18,20,0.94)" },
-  tvInfo: { flex: 1, paddingHorizontal: 28, backgroundColor: "rgba(0,0,0,0.45)" },
-  tvHead: { color: "#fff", fontSize: tvText(22, 18), fontWeight: "800", marginTop: 28, marginBottom: 14, marginLeft: 12 },
+  tvOverlay: { ...StyleSheet.absoluteFillObject, zIndex: 30, flexDirection: "row" },
+  tvCats: { width: 320, paddingTop: 40, paddingLeft: 24, paddingRight: 12 },
+  tvList: { width: 500, paddingHorizontal: 16 },
+  tvInfo: { flex: 1, paddingHorizontal: 28 },
+  tvHead: { color: "#fff", fontSize: tvText(26, 18), fontWeight: "800", marginTop: 28, marginBottom: 14, marginLeft: 12 },
   tvProg: { color: "#E5E7EB", fontSize: tvText(18, 14), lineHeight: tvText(48, 28), marginLeft: 12 },
+  head: { flexDirection: "row", alignItems: "baseline", gap: 16, marginTop: tvSize(28, 4), marginBottom: tvSize(14, 8), marginHorizontal: tvSize(12, spacing.md) },
+  headTitle: { flex: 1, color: "#fff", fontSize: tvText(26, 17), fontWeight: "800" },
+  headCount: { color: "#A3A9B3", fontSize: tvText(16, 12) },
   edgeTab: {
     position: "absolute",
     left: 0,
@@ -561,9 +554,10 @@ const styles = StyleSheet.create({
     borderRightWidth: 1,
     borderRightColor: "rgba(255,255,255,0.12)",
   },
-  header: { flexDirection: "row", alignItems: "center", gap: spacing.sm, padding: spacing.md, paddingBottom: spacing.sm },
-  headerTitle: { color: "#fff", fontSize: font.lg, fontWeight: "bold", flex: 1 },
-  headerHint: { color: "rgba(255,255,255,0.45)", fontSize: 12 },
+  header: { flexDirection: "row", alignItems: "center", gap: spacing.md, padding: spacing.md },
+  headerOpen: { flex: 1, flexDirection: "row", alignItems: "center", gap: 10 },
+  headerTitle: { flex: 1, color: "#fff", fontSize: 18, fontWeight: "800" },
+  cats: { flex: 1, paddingHorizontal: spacing.md },
   sideTools: { paddingHorizontal: spacing.md, gap: spacing.sm, paddingBottom: spacing.sm },
 
   search: {
@@ -583,20 +577,6 @@ const styles = StyleSheet.create({
     ...(Platform.OS === "web" ? ({ outlineStyle: "none" } as any) : null),
   },
 
-  chips: { gap: 6, paddingRight: spacing.md },
-  chip: {
-    paddingHorizontal: 12,
-    height: 28,
-    justifyContent: "center",
-    borderRadius: radius.pill,
-    borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.15)",
-    backgroundColor: "rgba(255,255,255,0.06)",
-  },
-  chipLarge: { height: 40, paddingHorizontal: 18, borderWidth: 2 },
-  chipText: { color: "rgba(255,255,255,0.75)", fontSize: 13, maxWidth: 180 },
-  chipTextLarge: { fontSize: 16, maxWidth: 260 },
-  chipTextActive: { color: "#fff", fontWeight: "700" },
 
   row: {
     height: ROW_HEIGHT,
@@ -604,14 +584,15 @@ const styles = StyleSheet.create({
     alignItems: "center",
     paddingHorizontal: spacing.md,
     borderRadius: 10,
+    overflow: "hidden",
   },
   rowHover: { backgroundColor: "rgba(255,255,255,0.08)" },
-  rowSelected: { backgroundColor: "rgba(255,255,255,0.12)" },
-  rowMarker: { position: "absolute", left: 0, top: 10, bottom: 10, width: 3, borderRadius: 2 },
-  rowNum: { width: tvSize(48, 34), color: "rgba(255,255,255,0.45)", fontSize: tvText(16, 12), fontVariant: ["tabular-nums"] },
-  rowLogo: { width: tvSize(64, 36), height: tvSize(46, 36), borderRadius: radius.sm, marginRight: 10, backgroundColor: "rgba(255,255,255,0.1)", overflow: "hidden" },
+  rowPlaying: { fontWeight: "800" },
+  rowMarker: { position: "absolute", left: 0, top: 0, bottom: 0, width: tvSize(4, 3) },
+  rowNum: { color: "#A3A9B3", fontVariant: ["tabular-nums"] },
+  rowLogo: { width: tvSize(72, 54), height: tvSize(48, 36), borderRadius: radius.sm, marginRight: tvSize(16, 12), backgroundColor: TILE, overflow: "hidden" },
   logoImg: { width: "100%", height: "100%" },
-  rowName: { color: "#fff", fontSize: tvText(18, font.base), fontWeight: "600" },
+  rowName: { color: "#fff", fontSize: tvText(20, 15), fontWeight: "600" },
   rowProg: { color: "rgba(255,255,255,0.55)", fontSize: tvText(16, 12), marginTop: 1 },
   track: { height: 3, borderRadius: 2, backgroundColor: "rgba(255,255,255,0.15)", marginTop: 5, overflow: "hidden" },
   fill: { height: "100%", borderRadius: 2 },
@@ -630,5 +611,4 @@ const styles = StyleSheet.create({
   },
   sheetGrab: { paddingTop: 8 },
   sheetHandle: { alignSelf: "center", width: 40, height: 5, borderRadius: 3, backgroundColor: "rgba(255,255,255,0.35)" },
-  sheetHeader: { flexDirection: "row", alignItems: "center", paddingHorizontal: spacing.md, paddingVertical: spacing.sm },
 });

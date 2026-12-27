@@ -3,6 +3,7 @@ import React from "react";
 import { DeviceEventEmitter, FlatList, Platform, StyleSheet, Text, View, findNodeHandle } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { FocusPressable } from "@/src/components/FocusPressable";
+import { RowLight } from "@/src/components/RowLight";
 import { IS_ANDROID_TV, tvSize, tvText } from "@/src/tv/tv-size";
 
 /** Long press; on a computer also the right mouse button. Spread on a View around the item. */
@@ -83,11 +84,12 @@ export const SideItem = React.memo(function SideItem({ label, icon, count, activ
           leftAt = Date.now();
           if (onRight === goRight) onRight = null;
         }}
-        style={({ focused, hovered }: any) => [styles.item, !icon && styles.plain, hovered && styles.hover, focused && styles.focused]}
+        style={({ focused, hovered }: any) => [styles.item, !icon && styles.plain, hovered && styles.hover,]}
         testID={testID}
       >
         {({ focused }: any) => (
           <>
+            {focused && <RowLight color={accentColor} />}
             <View style={[styles.bar, active && { backgroundColor: accentColor }]} />
             {icon && <Ionicons name={icon} size={tvSize(24, 19)} color={active ? accentColor : "#9CA3AF"} />}
             <Text style={[styles.label, (active || focused) && styles.labelOn]} numberOfLines={1}>{label}</Text>
@@ -160,7 +162,6 @@ const styles = StyleSheet.create({
   item: { flexDirection: "row", alignItems: "center", gap: tvSize(16, 12), height: tvSize(62, 44), paddingRight: tvSize(14, 10), borderRadius: 10, overflow: "hidden" },
   plain: { height: tvSize(56, 40) },
   hover: { backgroundColor: "rgba(255,255,255,0.06)" },
-  focused: { backgroundColor: "rgba(255,255,255,0.14)" },
   bar: { width: 4, height: tvSize(28, 20), borderRadius: 2 },
   label: { flex: 1, color: "#9CA3AF", fontSize: tvText(20, 15), fontWeight: "600" },
   labelOn: { color: "#fff", fontWeight: "700" },

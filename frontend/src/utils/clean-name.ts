@@ -1,3 +1,5 @@
+import { withoutBrand } from "@/src/utils/channel-brand";
+
 export function cleanIPTVName(name: string): string {
   let clean = name;
   // If there's a pipe like "TR | Matrix", take the part after the pipe
@@ -29,9 +31,13 @@ export function cleanIPTVName(name: string): string {
  * clutter and redundant "TR:" / "EN|" style country-code prefixes that many
  * IPTV panels prepend. Unlike cleanIPTVName, quality tags (HD/FHD/UHD/4K) are
  * kept since for live channels they often distinguish otherwise-identical entries.
+ * A provider's own word in front of all its channels goes too.
  */
 export function cleanChannelName(name: string): string {
-  if (!name) return name;
+  return name ? withoutBrand(strip(name)) : name;
+}
+
+function strip(name: string): string {
   let clean = name;
   // Strip a leading 2-4 letter country/language code prefix like "TR:", "EN|", "tr -"
   clean = clean.replace(/^[A-Z]{2,4}\s*[:|]\s*/i, '');

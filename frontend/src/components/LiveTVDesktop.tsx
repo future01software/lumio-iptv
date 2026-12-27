@@ -32,6 +32,7 @@ import { usePlayerSettings } from "@/src/store/player-settings-store";
 import { withLiveFormat } from "@/src/utils/live-format";
 import { filterChannels } from "@/src/utils/content-filter";
 import { sortLiveGroups } from "@/src/utils/sort-groups";
+import { PlayingBars, RowLight } from "@/src/components/RowLight";
 import { cleanChannelName } from "@/src/utils/clean-name";
 import { ChannelAvatar } from "@/src/components/ChannelAvatar";
 import { useTheme } from "@/src/store/theme-store";
@@ -854,7 +855,7 @@ const ChannelRow = React.memo(function ChannelRow({
       style={({ focused }: any) => [
         styles.channelCell,
         isSelected && { backgroundColor: "rgba(255,255,255,0.05)" },
-        focused && { backgroundColor: "#3a3a3a", borderLeftColor: accentColor },
+        focused && { backgroundColor: "#303036", borderLeftColor: accentColor },
       ]}
       hasTVPreferredFocus={claimFocus}
       onFocus={() => actions.current.cursor(index)}
@@ -866,11 +867,13 @@ const ChannelRow = React.memo(function ChannelRow({
     >
       {({ focused }: any) => (
         <>
+          {focused && <RowLight color={accentColor} />}
           <Text style={styles.chNum}>{item.number || index + 1}</Text>
-          <View style={{ width: 32, height: 32, marginRight: 10, borderRadius: 4, overflow: "hidden" }}>
-            <ChannelAvatar name={item.name} logo={item.logo} imageStyle={styles.chLogo} textStyle={{ fontSize: 12 }} />
+          <View style={{ width: tvSize(42, 34), height: tvSize(42, 34), marginRight: tvSize(14, 10), borderRadius: 4, overflow: "hidden" }}>
+            <ChannelAvatar name={item.name} logo={item.logo} imageStyle={styles.chLogo} textStyle={{ fontSize: tvText(15, 12) }} />
           </View>
-          <Text style={[styles.chNameText, isSelected && { color: focused ? "#fff" : accentColor }]} numberOfLines={1}>{cleanChannelName(item.name)}</Text>
+          <Text style={[styles.chNameText, isSelected && { fontWeight: "800" }]} numberOfLines={1}>{cleanChannelName(item.name)}</Text>
+          {isSelected && <View style={{ marginRight: 10 }}><PlayingBars color={accentColor} /></View>}
           {item.catchup && <Ionicons name="time-outline" size={14} color={colors.textMuted} style={{ marginRight: 4 }} />}
           {/* Android TV: as a button the heart would take the remote's focus from the channel; hold OK there. */}
           {IS_ANDROID_TV ? (
@@ -988,7 +991,7 @@ const styles = StyleSheet.create({
   infoWrapper: { flex: 1, minWidth: 0, padding: spacing.lg, backgroundColor: colors.surfaceSecondary, borderLeftWidth: 1, borderColor: colors.border },
   infoChHeader: { flexDirection: "row", alignItems: "center", gap: 16, marginBottom: 24, borderBottomWidth: 1, borderColor: colors.border, paddingBottom: 16 },
   infoChLogo: { width: 64, height: 64, borderRadius: 8, backgroundColor: colors.surface },
-  infoChName: { color: colors.onSurface, fontSize: tvText(26, 20), fontWeight: "800", textTransform: "uppercase" },
+  infoChName: { color: colors.onSurface, fontSize: tvText(26, 20), fontWeight: "800" },
   infoChGroup: { color: colors.textMuted, fontSize: tvText(18, 13), marginTop: 2, textTransform: "uppercase" },
   
   infoProgBox: { flex: 1 },
@@ -1010,9 +1013,9 @@ const styles = StyleSheet.create({
   gridHeaderLeft: { height: 40, flexDirection: "row", alignItems: "center", paddingHorizontal: spacing.md, gap: 8, borderBottomWidth: 1, borderColor: colors.border, backgroundColor: colors.surfaceSecondary },
   gridHeaderText: { color: colors.textMuted, fontSize: tvText(16, 12), fontWeight: "700" },
   channelCell: { flexDirection: "row", alignItems: "center", borderLeftWidth: 3, borderLeftColor: "transparent", height: ROW_H, paddingHorizontal: spacing.md, borderBottomWidth: 1, borderColor: colors.border },
-  chNum: { color: colors.textMuted, fontSize: tvText(16, 12), width: ON_TV ? 44 : 28 },
-  chLogo: { width: 32, height: 32, borderRadius: 4, backgroundColor: colors.border },
-  chNameText: { color: colors.onSurface, fontSize: tvText(20, 13), fontWeight: "600", flex: 1, textTransform: "uppercase" },
+  chNum: { color: colors.textMuted, fontSize: tvText(16, 12), width: ON_TV ? 48 : 36 },
+  chLogo: { width: "100%", height: "100%", borderRadius: 4, backgroundColor: colors.border },
+  chNameText: { color: colors.onSurface, fontSize: tvText(20, 14), fontWeight: "600", flex: 1 },
   
   gridScrollArea: { flex: 1, backgroundColor: colors.surface, position: "relative" },
   timelineHeader: { height: 40, flexDirection: "row", borderBottomWidth: 1, borderColor: colors.border, backgroundColor: colors.surfaceSecondary },

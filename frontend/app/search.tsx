@@ -17,6 +17,7 @@ import { useIPTV } from "@/src/store/iptv-store";
 import { useI18n } from "@/src/store/i18n-store";
 import { startVoiceSearch, isVoiceSearchSupported, type VoiceSession } from "@/src/utils/voice-search";
 import { colors, spacing, radius, font } from "@/src/theme/tokens";
+import { cleanChannelName } from "@/src/utils/clean-name";
 import { ChannelAvatar } from "@/src/components/ChannelAvatar";
 import { PosterArt } from "@/src/components/PosterArt";
 import { useTheme } from "@/src/store/theme-store";
@@ -163,7 +164,7 @@ export default function Search() {
               )}
             </View>
             <View style={{ flex: 1 }}>
-              <Text style={styles.resultName} numberOfLines={2}>{item.name}</Text>
+              <Text style={styles.resultName} numberOfLines={2}>{item.kind === "live" ? cleanChannelName(item.name) : item.name}</Text>
               <Text style={[styles.resultKind, { color: accentColor }]}>{item.kind === "live" ? "KANAL" : item.kind === "movie" ? "FİLM" : "DİZİ"}</Text>
             </View>
             <Ionicons name="chevron-forward" size={18} color={colors.textMuted} />
@@ -195,7 +196,7 @@ const styles = StyleSheet.create({
   tabText: { color: colors.onSurfaceSecondary, fontSize: tvText(17, font.sm), fontWeight: "600" },
   tabTextActive: { color: "#fff" },
   resultRow: { flexDirection: "row", alignItems: "center", gap: spacing.md, padding: spacing.md, backgroundColor: colors.surfaceSecondary, borderRadius: radius.md, borderWidth: 1, borderColor: colors.border },
-  resultImg: { width: 60, height: 60, borderRadius: radius.sm, backgroundColor: colors.surfaceTertiary, overflow: "hidden" },
+  resultImg: { width: 72, height: 60, borderRadius: radius.sm, backgroundColor: colors.surfaceTertiary, overflow: "hidden" },
   resultLogo: { width: "100%", height: "100%" },
   resultPoster: { borderRadius: radius.sm },
   resultName: { color: colors.onSurface, fontSize: tvText(21, font.base), fontWeight: "600" },

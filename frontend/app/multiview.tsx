@@ -15,6 +15,7 @@ import { useTheme } from "@/src/store/theme-store";
 import { usePlayerSettings } from "@/src/store/player-settings-store";
 import { withLiveFormat } from "@/src/utils/live-format";
 import { filterChannels } from "@/src/utils/content-filter";
+import { RowLight } from "@/src/components/RowLight";
 import { cleanChannelName } from "@/src/utils/clean-name";
 import { ChannelAvatar } from "@/src/components/ChannelAvatar";
 import { FocusPressable } from "@/src/components/FocusPressable";
@@ -301,11 +302,14 @@ function ChannelPicker({
                 focused && { borderLeftColor: accentColor },
               ]}
             >
+              {({ focused }: any) => (<>
+              {focused && <RowLight color={accentColor} />}
               <View style={styles.pickLogo}>
                 <ChannelAvatar name={item.name} logo={item.logo} textStyle={{ fontSize: 11 }} />
               </View>
               <Text style={styles.pickName} numberOfLines={1}>{cleanChannelName(item.name)}</Text>
               {!!favorites[item.id] && <Ionicons name="heart" size={14} color={accentColor} />}
+              </>)}
             </FocusPressable>
           )}
           ListEmptyComponent={<Text style={styles.pickEmpty}>Kanal bulunamadı.</Text>}
@@ -342,7 +346,7 @@ const styles = StyleSheet.create({
   // @ts-ignore web-only outline reset
   searchInput: { flex: 1, color: colors.onSurface, fontSize: font.base, padding: 0, outlineStyle: "none" as any },
   pickRow: { flexDirection: "row", alignItems: "center", gap: spacing.md, paddingVertical: 8, paddingHorizontal: spacing.lg, borderLeftWidth: 3, borderLeftColor: "transparent" },
-  pickLogo: { width: 32, height: 32, borderRadius: 4, overflow: "hidden" },
+  pickLogo: { width: 54, height: 36, borderRadius: 4, overflow: "hidden" },
   pickName: { flex: 1, color: colors.onSurface, fontSize: font.base, fontWeight: "600" },
   pickEmpty: { color: colors.textMuted, textAlign: "center", padding: spacing.xl },
 });

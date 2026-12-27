@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import type { Channel, EPGProgram } from "@/src/types/iptv";
-import { ChannelAvatar, channelColor, channelInitials } from "@/src/components/ChannelAvatar";
+import { ChannelAvatar, channelInitials } from "@/src/components/ChannelAvatar";
 import { prettyGroup } from "@/src/components/PhoneCategoryBar";
 import { currentEPG, getEpgNow, useIPTV } from "@/src/store/iptv-store";
 import { useProfiles } from "@/src/store/profile-store";
@@ -11,7 +11,7 @@ import { sortLiveGroups } from "@/src/utils/sort-groups";
 import { cleanChannelName } from "@/src/utils/clean-name";
 import { ownLogo } from "@/src/utils/generic-logos";
 import { clockText } from "@/src/utils/clock";
-import { clearPicture, div, setPicture } from "@/src/tv/list-engine";
+import { BARS, clearPicture, div, setPicture } from "@/src/tv/list-engine";
 import { TvCategories, useTvList } from "@/src/tv/TvLists";
 import { focusControl } from "@/src/tv/spatial-nav";
 
@@ -100,10 +100,12 @@ export function TvChannelPanel({ channels, selectedId, openedGroup, accentColor,
         logo.appendChild(img);
         const text = div("tvl-side-text", el);
         const first = div("tvl-side-first", text);
-        const num = div("tvl-side-num", first);
         const name = div("tvl-side-name tvl-line", first);
-        const now = div("tvl-side-now tvl-line", text);
+        const second = div("tvl-side-second", text);
+        const num = div("tvl-side-num", second);
+        const now = div("tvl-side-now tvl-line", second);
         const part = div("tvl-side-part", text);
+        div("tvl-bars", el).innerHTML = BARS;
         return { el, logo, initials, img, num, name, now, part };
       },
       fill: (c: Cell, i: number) => {
@@ -111,12 +113,11 @@ export function TvChannelPanel({ channels, selectedId, openedGroup, accentColor,
         c.num.textContent = String(ch.number || i + 1);
         c.name.textContent = cleanChannelName(ch.name) + (favorites[ch.id] ? "  ♥" : "");
         c.initials.data = channelInitials(ch.name);
-        c.logo.style.backgroundColor = channelColor(ch.name || "?");
         c.el.classList.toggle("on", String(ch.id) === String(selectedId));
         clearPicture(c.img);
         const p = currentEPG(epg[ch.epg_channel_id || ""]).current;
         c.now.textContent = p?.title || "";
-        c.now.style.display = c.part.style.display = p ? "" : "none";
+        c.part.style.display = p ? "" : "none";
         c.part.style.setProperty("--part", String(part(p, latest.current.now)));
       },
       fillLate: (c: Cell, i: number) => setPicture(c.img, ownLogo(list[i].logo)),
@@ -160,7 +161,7 @@ export function TvChannelPanel({ channels, selectedId, openedGroup, accentColor,
           <TvCategories items={groups} active={group} label={label} accentColor={accentColor} onSelect={setGroup} />
         </div>
         <div className="tvl-side-list" onFocus={() => setCats(false)}>
-          <div className="tvl-side-head tvl-line">{label(group)}</div>
+          <div className="tvl-side-head"><i>‹</i><b className="tvl-line">{label(group)}</b><span>{list.length} kanal</span></div>
           {!list.length && <div className="tvl-side-empty">Bu kategoride kanal yok</div>}
           <div ref={host} tabIndex={0} data-tvlist="1" data-tvfocus="1" data-tvrow="selected" />
         </div>
@@ -169,8 +170,8 @@ export function TvChannelPanel({ channels, selectedId, openedGroup, accentColor,
             <div className="tvl-side-title">
               <div className="tvl-side-logo"><ChannelAvatar key={shown.id} name={shown.name} logo={shown.logo} imageStyle={LOGO} textStyle={{ fontSize: 16 }} /></div>
               <div className="tvl-side-text">
-                <div className="tvl-side-channel tvl-line">{`${shown.number || at + 1}  ${cleanChannelName(shown.name)}`}</div>
-                <div className="tvl-side-group tvl-line">{prettyGroup(shown.group || "")}</div>
+                <div className="tvl-side-channel tvl-line">{cleanChannelName(shown.name)}</div>
+                <div className="tvl-side-group tvl-line">{`${shown.number || at + 1}  ·  ${prettyGroup(shown.group || "")}`}</div>
               </div>
             </div>
             {visible.map((p) => (

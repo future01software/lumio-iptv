@@ -2,10 +2,10 @@ import React, { useEffect, useMemo, useRef, type MutableRefObject } from "react"
 import type { Channel, EPGProgram } from "@/src/types/iptv";
 import { ownLogo } from "@/src/utils/generic-logos";
 import { cleanChannelName } from "@/src/utils/clean-name";
-import { channelColor, channelInitials } from "@/src/components/ChannelAvatar";
+import { channelInitials } from "@/src/components/ChannelAvatar";
 import { clockText } from "@/src/utils/clock";
 import { usePlayerSettings } from "@/src/store/player-settings-store";
-import { clearPicture, div, setPicture } from "@/src/tv/list-engine";
+import { BARS, clearPicture, div, setPicture } from "@/src/tv/list-engine";
 import { useTvList } from "@/src/tv/TvLists";
 
 type Block = { p: EPGProgram; s: number; e: number };
@@ -102,6 +102,7 @@ export function TvGuide(props: Props) {
         const arc = div("tvl-arc", chan);
         arc.innerHTML = CLOCK_SVG;
         const fav = div("tvl-fav", chan);
+        div("tvl-bars", chan).innerHTML = BARS;
         const strip = div("tvl-strip", div("tvl-time", el));
         strip.style.width = `${total}px`;
         return { el, num, logo, initials, img, title, fav, arc, strip };
@@ -111,7 +112,6 @@ export function TvGuide(props: Props) {
         c.num.textContent = String(ch.number || i + 1);
         c.title.textContent = cleanChannelName(ch.name);
         c.initials.data = channelInitials(ch.name);
-        c.logo.style.backgroundColor = channelColor(ch.name || "?");
         c.arc.classList.toggle("has", !!ch.catchup);
         c.fav.textContent = favorites[ch.id] ? "♥" : "";
         c.el.classList.toggle("on", ch.id === latest.current.selectedId);
