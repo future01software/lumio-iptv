@@ -15,15 +15,16 @@ Kendi M3U ya da Xtream Codes listeni ekle; kanallar, filmler ve diziler yerine o
 
 | Cihaz | Durum |
 |---|---|
-| **Mac** | [`.dmg` indir](https://github.com/future01software/lumio-iptv/releases/latest) |
-| **Windows** | [`.msi` indir](https://github.com/future01software/lumio-iptv/releases/latest) |
-| **Samsung TV** | [İmzasız `.wgt` paketi](https://github.com/future01software/lumio-iptv/releases/latest); [kendi sertifikanla kurulur](CHANGELOG.md) |
-| **Android TV ve Android** | Hazırlanıyor |
+| **Mac** | [`.dmg` indir](https://github.com/future01software/lumio-iptv/releases/download/v1.3.1/Lumio-IPTV-1.3.1.dmg) |
+| **Windows** | [`.msi` indir](https://github.com/future01software/lumio-iptv/releases/download/v1.3.1/Lumio-IPTV-1.3.1.msi) |
+| **Samsung TV** | [İmzasız `.wgt` indir](https://github.com/future01software/lumio-iptv/releases/download/v1.3.1/Lumio-IPTV-1.3.1-samsung-unsigned.wgt), [kendi sertifikanla kur](#kurulum) |
+| **Android TV** | Çalışıyor, bir TV kutusunda denendi. İndirilecek `.apk` henüz yok; [kaynak koddan derlenir](docs/README.en.md#releasing-a-new-version) |
+| **Android telefon** | Aynı `.apk` ile gelecek |
 | **iPhone, iPad, tarayıcı** | [Kaynak koddan çalışır](docs/README.en.md#getting-started) |
 
 ## Kumandayla
 
-Samsung TV'de izlerken menü aramazsın. Dört tuş yeter.
+Samsung TV'de ve Android TV'de izlerken menü aramazsın. Dört tuş yeter.
 
 <img src="docs/images/kumanda.jpg" alt="Kumanda tuşları: sol ve sağ kanal değiştirir, OK kanal listesini açar, geri rehbere döner, aşağı ne oynadığını gösterir">
 
@@ -39,9 +40,9 @@ Samsung TV'de izlerken menü aramazsın. Dört tuş yeter.
 
 <img src="docs/images/web.jpg" alt="Lumio tarayıcıda, canlı TV rehberi">
 
-**Android TV.** Uzaktan okunan yazılar, kumandaya göre büyük düğmeler.
+**Android TV.** Samsung TV'deki düzenin aynısı; yazılar uzaktan okunur.
 
-<img src="docs/images/android-tv.jpg" alt="Lumio Android TV düzeni, canlı TV rehberi">
+<img src="docs/images/android-tv.jpg" alt="Lumio bir Android TV kutusunda, filmler ekranı">
 
 **Telefon.** Menü başparmağının altında, afişler üçlü sırada.
 
@@ -59,6 +60,9 @@ Samsung TV'de izlerken menü aramazsın. Dört tuş yeter.
 **Mac:** `.dmg` dosyasını aç, Lumio'yu Uygulamalar'a sürükle. İlk açılışta sağ tıklayıp **Aç**'ı seç.
 
 **Windows:** `.msi` dosyasını çalıştır.
+
+**Android TV:** `.apk` yayımlandığında buradan inecek. Android bir uygulamayı ancak hep aynı anahtarla
+imzalanırsa günceller; bu yüzden deneme imzalı bir dosya koymuyoruz.
 
 **Samsung TV:** TV'de geliştirici modunu aç, paketi Tizen Studio'da kendi Samsung sertifikanla imzala ve
 kur. Adımlar [CHANGELOG.md](CHANGELOG.md) içinde.
