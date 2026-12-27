@@ -1,5 +1,18 @@
 # Yenilikler / What's new
 
+## 1.3.3
+
+- **Film ve dizilerde ileri/geri sarma:** sağ ve sol tuş her basışta 10 saniye atlar, basılı tutunca
+  hızlanır; altta gidilecek dakika görünür. OK hemen atlar, Geri vazgeçer. Eskiden yalnız ilk basış
+  işe yarıyordu.
+- Samsung TV, bilgisayar ve yedek oynatıcıda atlama artık filmin başından değil, bulunulan yerden sayılır.
+- **2 GB bellekli Android TV kutularında daha akıcı:** kanal listesine geçiş, kategori değiştirme ve
+  açılış daha az takılır.
+
+### In short (English)
+- Left and right on the remote move through films and episodes with every press, faster while held.
+- Smoother on Android TV boxes with 2 GB of memory.
+
 ## 1.3.2
 
 Android TV ve Android telefon için ilk indirilebilir `.apk` dosyaları.

@@ -4,6 +4,7 @@ import { DeviceEventEmitter, FlatList, Platform, StyleSheet, Text, View, findNod
 import { Ionicons } from "@expo/vector-icons";
 import { FocusPressable } from "@/src/components/FocusPressable";
 import { RowLight } from "@/src/components/RowLight";
+import { LightText, LightView } from "@/src/tv/light";
 import { IS_ANDROID_TV, tvSize, tvText } from "@/src/tv/tv-size";
 
 /** Long press; on a computer also the right mouse button. Spread on a View around the item. */
@@ -57,8 +58,7 @@ export const SideItem = React.memo(function SideItem({ label, icon, count, activ
     } else enterFrom(scope, 20);
   };
   const goRight = React.useRef(() => latest.current()).current;
-  return (
-    <View {...rightClick(onHold)}>
+  const row = (
       <FocusPressable
         ref={self}
         {...(tag && scope ? ({ nextFocusRight: tag, nextFocusDown: last ? tag : undefined } as any) : null)}
@@ -90,15 +90,16 @@ export const SideItem = React.memo(function SideItem({ label, icon, count, activ
         {({ focused }: any) => (
           <>
             {focused && <RowLight color={accentColor} />}
-            <View style={[styles.bar, active && { backgroundColor: accentColor }]} />
+            <LightView style={[styles.bar, active && { backgroundColor: accentColor }]} />
             {icon && <Ionicons name={icon} size={tvSize(24, 19)} color={active ? accentColor : "#9CA3AF"} />}
-            <Text style={[styles.label, (active || focused) && styles.labelOn]} numberOfLines={1}>{label}</Text>
+            <LightText style={[styles.label, (active || focused) && styles.labelOn]} numberOfLines={1} ellipsizeMode="tail">{label}</LightText>
             {count != null && <Text style={styles.count}>{count}</Text>}
           </>
         )}
       </FocusPressable>
-    </View>
   );
+  // The box around it is for the right mouse button only.
+  return IS_ANDROID_TV ? row : <View {...rightClick(onHold)}>{row}</View>;
 });
 
 /** Category column (Live TV, Movies, Series). The Samsung build draws its own: TvCategories. */
@@ -142,7 +143,7 @@ export function SideCategories({ items, active, label, accentColor, onSelect, on
 const TV_ROW_H = 56;
 const TV_LIST = {
   windowSize: 5,
-  initialNumToRender: 16,
+  initialNumToRender: 13,
   getItemLayout: (_: unknown, index: number) => ({ length: TV_ROW_H, offset: TV_ROW_H * index, index }),
 };
 

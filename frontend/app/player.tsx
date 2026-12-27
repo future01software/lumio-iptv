@@ -33,6 +33,7 @@ import { PlayerTracksPanel } from "@/src/components/player/PlayerTracksPanel";
 import { PlayerChannelsDrawer, useCloseOnBack, type ChannelsDrawerVariant } from "@/src/components/player/PlayerChannelsDrawer";
 import { IS_ANDROID_TV, ON_TV } from "@/src/tv/tv-size";
 import { useTvKeys } from "@/src/tv/android-keys";
+import { PlayerSeekBar, type SeekBarHandle } from "@/src/components/player/PlayerSeekBar";
 import { LiveInfoBar } from "@/src/components/player/LiveInfoBar";
 import { TvInfoBar, type InfoRow } from "@/src/tv/TvInfoBar";
 import { ALL, FAVS, RECENT } from "@/src/tv/TvChannelPanel";
@@ -158,7 +159,7 @@ function forceAudioOn(player: any) {
 type WebVideoHandle = {
   play: () => void;
   pause: () => void;
-  seekBy: (delta: number) => number;
+  seekTo: (time: number) => number;
   setPlaybackRate: (rate: number) => void;
   /** Samsung TV: hands the running channel to the guide's preview. False if there is nothing to hand over. */
   handOver: () => boolean;
@@ -380,10 +381,10 @@ const WebHlsVideo = React.forwardRef<WebVideoHandle, {
       video.play().catch((err) => onError(err?.message || "Video oynatma başlatılamadı."));
     },
     pause: () => videoRef.current?.pause(),
-    seekBy: (delta: number) => {
+    seekTo: (time: number) => {
       const video = videoRef.current;
       if (!video) return 0;
-      video.currentTime = Math.max(0, video.currentTime + delta);
+      video.currentTime = Math.max(0, time);
       return video.currentTime;
     },
     setPlaybackRate: (rate: number) => {
@@ -1265,26 +1266,65 @@ export default function Player() {
     }
   }, []);
 
-  /** D-pad left/right: first press reveals controls; next presses seek or zap. */
-  function handleDpadHorizontal(direction: "left" | "right") {
+  // Left/right in a film: every press moves the target on, a held key moves it faster and
+  // faster. The film jumps once the key has been left alone, so ten presses load one place.
+  const seekBarRef = useRef<SeekBarHandle>(null);
+  const jumpRef = useRef<{ from: number; to: number; held: number; last: number; timer: ReturnType<typeof setTimeout> | null }>(
+    { from: 0, to: -1, held: 0, last: 0, timer: null },
+  );
+  const seekToRef = useRef(seekTo);
+  seekToRef.current = seekTo;
+  useEffect(() => () => { if (jumpRef.current.timer) clearTimeout(jumpRef.current.timer); }, []);
+  function stepSeek(direction: 1 | -1, repeat: boolean, step = 10) {
+    const j = jumpRef.current;
+    const at = Date.now();
+    if (repeat && at - j.last < 120) return;
+    j.last = at;
+    j.held = repeat ? j.held + 1 : 0;
+    if (j.to < 0) j.from = j.to = playedTo();
+    const by = j.held > 24 ? 60 : j.held > 8 ? 30 : step;
+    j.to = Math.max(0, j.to + direction * by);
+    if (duration > 0) j.to = Math.min(j.to, Math.max(0, duration - 5));
+    seekBarRef.current?.show({ from: j.from, to: j.to, duration });
+    if (j.timer) clearTimeout(j.timer);
+    j.timer = setTimeout(finishSeek, 600);
+  }
+  /** Jumps to the chosen place; false when none was being chosen. */
+  function finishSeek() {
+    const j = jumpRef.current;
+    if (j.to < 0) return false;
+    if (j.timer) clearTimeout(j.timer);
+    const to = j.to;
+    j.to = -1;
+    seekToRef.current(to, true);
+    j.timer = setTimeout(() => seekBarRef.current?.hide(), 900);
+    return true;
+  }
+  /** Stays where the film is; false when no place was being chosen. */
+  function cancelSeek() {
+    const j = jumpRef.current;
+    if (j.to < 0) return false;
+    if (j.timer) clearTimeout(j.timer);
+    j.to = -1;
+    seekBarRef.current?.hide();
+    return true;
+  }
+
+  /** Left/right: moves through a film, changes the channel on live TV. */
+  function handleDpadHorizontal(direction: "left" | "right", repeat = false) {
     if (isLocked || showTracks || showZapping || showMoreMenu) return;
+    const way = direction === "right" ? 1 : -1;
     if (!showControls) {
-      if (direction === "right") {
-        if (!isLive) seekBy(10);
-        else zapChannel(1);
-      } else {
-        if (!isLive) seekBy(-10);
-        else zapChannel(-1);
-      }
+      if (!isLive) return stepSeek(way, repeat);
+      zapChannel(way);
       setShowControls(true);
-      scheduleHide();
-      return;
-    }
+    } else if (!isLive && !ON_TV) seekBy(way * 10); // on a TV the arrows move between the buttons
     scheduleHide();
   }
 
   function handleDpadCenter() {
     if (isLocked || showTracks || showZapping || showMoreMenu) return;
+    if (finishSeek()) return;
     if (!showControls) {
       setShowControls(true);
       scheduleHide();
@@ -1315,12 +1355,17 @@ export default function Player() {
     }
     setShowControls(true);
   }
+  /** Where the film is. expo-video's own time stays 0 while another player shows it. */
+  function playedTo() {
+    if (isWebPlayer || shouldUseNativeCodecPlayer) return current;
+    return typeof player.currentTime === "number" ? player.currentTime : current;
+  }
   function seekBy(delta: number) {
     if (isLive) return;
-    const now = typeof player.currentTime === "number" ? player.currentTime : current;
-    seekTo(now + delta);
+    seekTo(playedTo() + delta);
   }
-  function seekTo(value: number) {
+  /** `quiet`: without bringing up the controls. */
+  function seekTo(value: number, quiet = false) {
     if (isLive) return;
     const upper = duration > 0 ? duration : 1e9;
     const next = Math.max(0, Math.min(upper, Number(value) || 0));
@@ -1328,11 +1373,11 @@ export default function Player() {
     setCurrent(next);
     setBuffering(true);
     if (isWebPlayer) {
-      const webNext = webVideoRef.current?.seekBy(next - current) ?? next;
+      const webNext = webVideoRef.current?.seekTo(next) ?? next;
       setCurrent(webNext);
       setBuffering(false);
       setTimeout(() => { seekingRef.current = false; }, 700);
-      setShowControls(true);
+      if (!quiet) setShowControls(true);
       return;
     }
     if (shouldUseNativeCodecPlayer) {
@@ -1341,7 +1386,7 @@ export default function Player() {
       setIsPlaying(true);
       setBuffering(false);
       setTimeout(() => { seekingRef.current = false; }, 1200);
-      setShowControls(true);
+      if (!quiet) setShowControls(true);
       return;
     }
     try {
@@ -1354,7 +1399,7 @@ export default function Player() {
       seekingRef.current = false;
       setBuffering(false);
     }, 900);
-    setShowControls(true);
+    if (!quiet) setShowControls(true);
   }
   function changeSpeed() {
     if (isLive) return;
@@ -1419,6 +1464,8 @@ export default function Player() {
     scheduleHide,
     handleDpadHorizontal,
     handleDpadCenter,
+    stepSeek,
+    cancelSeek,
     togglePlay,
     toggleChannels,
     openTv,
@@ -1441,6 +1488,8 @@ export default function Player() {
       scheduleHide,
       handleDpadHorizontal,
       handleDpadCenter,
+      stepSeek,
+      cancelSeek,
       togglePlay,
       toggleChannels,
       openTv,
@@ -1452,6 +1501,12 @@ export default function Player() {
     };
   });
 
+  /** The remote's own fast-forward and rewind keys. */
+  function mediaSeek(r: any, way: 1 | -1, repeat: boolean) {
+    if (r.isLive || r.isLocked || r.error) return;
+    if (r.showControls || r.showTracks || r.showMoreMenu || r.showEpisodes || r.upNext) r.seekBy(way * 30);
+    else r.stepSeek(way, repeat, 30);
+  }
   // Android TV: the same keys as onTvKey below.
   useTvKeys((key, repeat) => {
     const r: any = tvRefs.current;
@@ -1463,12 +1518,11 @@ export default function Player() {
       if (key === "playPause" || r.isPlaying) r.togglePlay();
       return;
     }
-    if (key === "fastForward") return r.seekBy(30);
-    if (key === "rewind") return r.seekBy(-30);
+    if (key === "fastForward" || key === "rewind") return mediaSeek(r, key === "fastForward" ? 1 : -1, repeat);
     if (r.showControls && !r.showZapping && !r.showEpisodes) r.scheduleHide();
     if (r.isLocked || r.showControls || r.showZapping || r.showTracks || r.showMoreMenu || r.showEpisodes || r.error || r.upNext) return;
     if (key === "left" || key === "right") {
-      if (!r.isLive || !repeat) r.handleDpadHorizontal(key); // a held key would run through the channels
+      if (!r.isLive || !repeat) r.handleDpadHorizontal(key, repeat); // a held key would run through the channels
     } else if (repeat) return;
     else if (!r.isLive) r.handleDpadCenter();
     else r.openTv(key === "select" ? "list" : key === "up" ? "buttons" : "channels");
@@ -1514,13 +1568,12 @@ export default function Player() {
     if (e.keyCode === 10252) return refs.togglePlay();
     if (e.keyCode === 415) return refs.isPlaying ? undefined : refs.togglePlay();
     if (e.keyCode === 19 || e.keyCode === 413) return refs.isPlaying ? refs.togglePlay() : undefined;
-    if (e.keyCode === 417) return refs.seekBy(30);
-    if (e.keyCode === 412) return refs.seekBy(-30);
+    if (e.keyCode === 417 || e.keyCode === 412) return mediaSeek(refs, e.keyCode === 417 ? 1 : -1, e.repeat);
     if (refs.isLocked || refs.showControls || refs.showZapping || refs.showEpisodes || refs.error || refs.upNext) return;
     if (e.key === "ArrowRight" || e.key === "ArrowLeft") {
       e.preventDefault();
       if (refs.isLive && e.repeat) return; // a held key would run through the channels
-      refs.handleDpadHorizontal(e.key === "ArrowRight" ? "right" : "left");
+      refs.handleDpadHorizontal(e.key === "ArrowRight" ? "right" : "left", e.repeat);
     } else if ((e.key === "ArrowDown" || e.key === "ArrowUp") && refs.isLive) {
       e.preventDefault();
       refs.openTv(e.key === "ArrowDown" ? "channels" : "buttons");
@@ -1536,6 +1589,7 @@ export default function Player() {
     if (!ON_TV) return;
     const sub = BackHandler.addEventListener("hardwareBackPress", () => {
       const r: any = tvRefs.current;
+      if (r.cancelSeek()) return true;
       if (r.showEpisodes) setShowEpisodes(false);
       else if (r.showTracks) setShowTracks(false);
       else if (r.showMoreMenu) setShowMoreMenu(false);
@@ -1560,10 +1614,10 @@ export default function Player() {
 
       if (e.key === "ArrowRight" || e.key === "MediaFastForward") {
         e.preventDefault();
-        refs.handleDpadHorizontal("right");
+        refs.handleDpadHorizontal("right", e.repeat);
       } else if (e.key === "ArrowLeft" || e.key === "MediaRewind") {
         e.preventDefault();
-        refs.handleDpadHorizontal("left");
+        refs.handleDpadHorizontal("left", e.repeat);
       } else if (e.key === "Enter" || e.key === "MediaPlayPause") {
         e.preventDefault();
         refs.handleDpadCenter();
@@ -1862,6 +1916,8 @@ export default function Player() {
           accentColor={accentColor}
         />
       )}
+
+      {!isLive && !showControls && !isLocked && <PlayerSeekBar ref={seekBarRef} formatTime={fmt} accentColor={accentColor} />}
 
       {showControls && !isLocked && (
         <Pressable

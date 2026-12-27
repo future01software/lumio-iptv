@@ -6,6 +6,7 @@ import { Image } from "expo-image";
 import { cleanChannelName } from "@/src/utils/clean-name";
 import { useTheme } from "@/src/store/theme-store";
 import { ownLogo } from "@/src/utils/generic-logos";
+import { upper } from "@/src/utils/upper";
 import { buildLogoProxyUrl } from "@/src/utils/logo-proxy";
 
 /** Behind the letters of a channel without a logo: one quiet tone, so that real logos stand out. */
@@ -15,8 +16,8 @@ export function channelInitials(name: string) {
   const clean = cleanChannelName(name || "").trim();
   const words = clean.split(/\s+/).filter(Boolean);
   if (words.length === 0) return "?";
-  if (words.length === 1) return words[0].slice(0, 2).toLocaleUpperCase("tr");
-  return (words[0][0] + words[1][0]).toLocaleUpperCase("tr");
+  if (words.length === 1) return upper(words[0].slice(0, 2));
+  return upper(words[0][0] + words[1][0]);
 }
 
 export function ChannelAvatar({

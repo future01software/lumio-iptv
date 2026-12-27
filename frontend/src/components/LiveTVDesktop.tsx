@@ -31,6 +31,7 @@ import { useI18n } from "@/src/store/i18n-store";
 import { usePlayerSettings } from "@/src/store/player-settings-store";
 import { withLiveFormat } from "@/src/utils/live-format";
 import { filterChannels } from "@/src/utils/content-filter";
+import { inGroup } from "@/src/utils/in-group";
 import { sortLiveGroups } from "@/src/utils/sort-groups";
 import { PlayingBars, RowLight } from "@/src/components/RowLight";
 import { cleanChannelName } from "@/src/utils/clean-name";
@@ -42,6 +43,8 @@ import type { Reminder } from "@/src/store/reminders-store";
 import MiniPlayer from "./MiniPlayer";
 import type { StreamStats } from "@/src/services/recoveringHls";
 import { FocusPressable } from "./FocusPressable";
+import { create } from "zustand";
+import { LightText, LightView } from "@/src/tv/light";
 import { fetchCatchupUrl } from "@/src/services/provider";
 import { useReminders, reminderId } from "@/src/store/reminders-store";
 import { prettyGroup } from "@/src/components/PhoneCategoryBar";
@@ -142,22 +145,25 @@ export default function LiveTVDesktop() {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const groups = useMemo(() => [ALL, FAVS, ...arrangeGroups("live", sortedLiveGroups)], [sortedLiveGroups, prefs]);
 
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const shownChannels = useMemo(() => (playlist ? filterChannels(playlist.channels, blocked) : NO_CHANNELS), [playlist, blocked, prefs]);
+  // Favourites and the guide matter only while they choose what is listed.
+  const favs = activeGroup === FAVS ? favorites : null;
+  const guide = hideNoGuide ? epgByChannel : null;
   const channels: Channel[] = useMemo(() => {
-    if (!playlist) return [];
-    let list = filterChannels(playlist.channels, blocked);
-    if (activeGroup === FAVS) {
-      list = list.filter((c) => favorites[c.id]);
+    let list = shownChannels;
+    if (favs) {
+      list = list.filter((c) => favs[c.id]);
     } else if (activeGroup !== ALL) {
-      list = list.filter((c) => c.group === activeGroup);
+      list = inGroup(list, activeGroup);
     }
     if (deferredSearch.trim()) {
       const q = deferredSearch.toLowerCase();
       list = list.filter((c) => c.name.toLowerCase().includes(q));
     }
-    if (hideNoGuide) list = list.filter((c) => (epgByChannel[c.epg_channel_id || ""] || []).length > 0);
+    if (guide) list = list.filter((c) => (guide[c.epg_channel_id || ""] || []).length > 0);
     return list;
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [playlist, activeGroup, favorites, deferredSearch, blocked, hideNoGuide, epgByChannel, prefs]);
+  }, [shownChannels, activeGroup, favs, deferredSearch, guide]);
 
   const [previewChannel, setPreviewChannel] = useState<Channel | null>(null);
   // The channel actually streaming in the preview (lags previewChannel on TV, see PREVIEW_DELAY_MS).
@@ -415,10 +421,9 @@ export default function LiveTVDesktop() {
   const listsReady = useDeferredMount();
   // Android keeps the size of a covered screen, so there the rows stay: drawing them all again
   // on each return took a good part of a second.
-  const grow = useGrowing(channels, `${activeGroup}|${deferredSearch}`);
+  const grow = useGrowing(channels, `${activeGroup}|${deferredSearch}`, 8);
   const guideData = (isFocused || Platform.OS === "android") && listsReady ? grow.rows : NO_CHANNELS;
   // Android TV: back from a channel, the remote's focus goes to that channel.
-  const [claim, setClaim] = useState<string | null>(null);
   const claimed = useRef(0);
   useOnEnter("live", () => {
     const at = Math.max(0, channels.findIndex((c) => c.id === previewChannel?.id));
@@ -426,8 +431,8 @@ export default function LiveTVDesktop() {
     grow.upTo(at);
     const wait = at < grow.rows.length ? 0 : 200;
     setTimeout(() => leftListRef.current?.scrollToOffset({ offset: Math.max(0, (at - 2) * ROW_H), animated: false }), wait);
-    setTimeout(() => setClaim(channels[at].id), wait + 120);
-    setTimeout(() => setClaim(null), wait + 700);
+    setTimeout(() => useClaim.setState({ id: channels[at].id }), wait + 120);
+    setTimeout(() => useClaim.setState({ id: null }), wait + 700);
   });
   useEffect(() => {
     if (!isFocused) return;
@@ -437,8 +442,8 @@ export default function LiveTVDesktop() {
       if (at >= 0) {
         grow.upTo(at);
         listY.current = Math.max(0, (at - 2) * ROW_H);
-        setTimeout(() => setClaim(back.id), 350);
-        setTimeout(() => setClaim(null), 900);
+        setTimeout(() => useClaim.setState({ id: back.id }), 350);
+        setTimeout(() => useClaim.setState({ id: null }), 900);
       }
     }
     const t = setTimeout(() => {
@@ -483,7 +488,6 @@ export default function LiveTVDesktop() {
       extraData={rowExtra}
       renderItem={({ item, index }: { item: Channel; index: number }) => (
         <ChannelRow
-            claimFocus={claim === item.id}
           item={item}
           index={index}
           isSelected={previewChannel?.id === item.id}
@@ -493,7 +497,7 @@ export default function LiveTVDesktop() {
         />
       )}
     />
-  ), [guideData, grow.more, rowExtra, claim, previewChannel?.id, favorites, accentColor]);
+  ), [guideData, grow.more, rowExtra, previewChannel?.id, favorites, accentColor]);
   const guideList = useMemo(() => IS_TIZEN ? null : (
     <FlashList
       ref={rightListRef}
@@ -828,6 +832,9 @@ const GridPane = React.forwardRef<any, any>(function GridPane({ style, contentCo
 });
 const GridScroll: any = IS_ANDROID_TV ? GridPane : ScrollView;
 
+/** Android TV: the channel the remote should go to. Only its row listens, not the whole list. */
+const useClaim = create<{ id: string | null }>(() => ({ id: null }));
+
 /**
  * One channel in the left column. Memoized: the list calls renderItem for every visible row
  * each time it scrolls or loads more, and redrawing them all made holding Down stutter on TVs.
@@ -839,9 +846,7 @@ const ChannelRow = React.memo(function ChannelRow({
   isFavorite,
   accentColor,
   actions,
-  claimFocus,
 }: {
-  claimFocus?: boolean;
   item: Channel;
   index: number;
   isSelected: boolean;
@@ -849,6 +854,7 @@ const ChannelRow = React.memo(function ChannelRow({
   accentColor: string;
   actions: React.MutableRefObject<{ press: (c: Channel) => void; hover: (c: Channel) => void; favorite: (i: any) => void; menu: (c: Channel) => void; cursor: (i: number) => void }>;
 }) {
+  const claimed = useClaim((s) => s.id === item.id);
   const heart = <Ionicons name={isFavorite ? "heart" : "heart-outline"} size={16} color={isFavorite ? colors.error : colors.textMuted} />;
   return (
     <FocusPressable
@@ -857,7 +863,7 @@ const ChannelRow = React.memo(function ChannelRow({
         isSelected && { backgroundColor: "rgba(255,255,255,0.05)" },
         focused && { backgroundColor: "#303036", borderLeftColor: accentColor },
       ]}
-      hasTVPreferredFocus={claimFocus}
+      hasTVPreferredFocus={claimed}
       onFocus={() => actions.current.cursor(index)}
       onPress={() => actions.current.press(item)}
       onLongPress={() => actions.current.menu(item)}
@@ -868,11 +874,11 @@ const ChannelRow = React.memo(function ChannelRow({
       {({ focused }: any) => (
         <>
           {focused && <RowLight color={accentColor} />}
-          <Text style={styles.chNum}>{item.number || index + 1}</Text>
-          <View style={{ width: tvSize(42, 34), height: tvSize(42, 34), marginRight: tvSize(14, 10), borderRadius: 4, overflow: "hidden" }}>
+          <LightText style={styles.chNum}>{String(item.number || index + 1)}</LightText>
+          <LightView style={{ width: tvSize(42, 34), height: tvSize(42, 34), marginRight: tvSize(14, 10), borderRadius: 4, overflow: "hidden" }}>
             <ChannelAvatar name={item.name} logo={item.logo} imageStyle={styles.chLogo} textStyle={{ fontSize: tvText(15, 12) }} />
-          </View>
-          <Text style={[styles.chNameText, isSelected && { fontWeight: "800" }]} numberOfLines={1}>{cleanChannelName(item.name)}</Text>
+          </LightView>
+          <LightText style={[styles.chNameText, isSelected && { fontWeight: "800" }]} numberOfLines={1} ellipsizeMode="tail">{cleanChannelName(item.name)}</LightText>
           {isSelected && <View style={{ marginRight: 10 }}><PlayingBars color={accentColor} /></View>}
           {item.catchup && <Ionicons name="time-outline" size={14} color={colors.textMuted} style={{ marginRight: 4 }} />}
           {/* Android TV: as a button the heart would take the remote's focus from the channel; hold OK there. */}
@@ -942,7 +948,7 @@ const GuideRow = React.memo(function GuideRow({
         const isPast = e <= now;
         const progress = isLive ? Math.min(1, Math.max(0, (now - s) / (e - s))) : 0;
         const hasReminder = isFuture && !!reminders[reminderId(channel.id, p.start)];
-        const BlockTag: any = canCatchup || isFuture ? (onReveal ? FocusPressable : Pressable) : View;
+        const BlockTag: any = canCatchup || isFuture ? (onReveal ? FocusPressable : Pressable) : LightView;
         const action = canCatchup ? "catchup" : isFuture ? "remind" : null;
         return (
           <BlockTag
@@ -954,16 +960,16 @@ const GuideRow = React.memo(function GuideRow({
             {isLive && (
               <View pointerEvents="none" style={[styles.liveFill, { width: `${progress * 100}%`, backgroundColor: withAlpha(accentColor, 0.18) }]} />
             )}
-            <View style={{ marginLeft: Math.max(0, Math.min(viewLeft - left, width - 140)) }}>
-            <Text style={[styles.progBlockTitle, isLive && { color: accentColor }]} numberOfLines={1}>
-              {hasReminder ? "🔔 " : ""}{p.title}
-            </Text>
-            <Text style={styles.progBlockTime}>{fmtClock(p.start)} - {fmtClock(p.stop)}{canCatchup ? "  ↻" : ""}</Text>
-            </View>
+            <LightView style={{ marginLeft: Math.max(0, Math.min(viewLeft - left, width - 140)) }}>
+            <LightText style={[styles.progBlockTitle, isLive && { color: accentColor }]} numberOfLines={1} ellipsizeMode="tail">
+              {`${hasReminder ? "🔔 " : ""}${p.title}`}
+            </LightText>
+            <LightText style={styles.progBlockTime}>{`${fmtClock(p.start)} - ${fmtClock(p.stop)}${canCatchup ? "  ↻" : ""}`}</LightText>
+            </LightView>
           </BlockTag>
         );
       }) : (
-        <View style={styles.noDataRow}><Text style={[styles.noDataText, { marginLeft: viewLeft }]}>{noScheduleLabel}</Text></View>
+        <LightView style={styles.noDataRow}><LightText style={[styles.noDataText, { marginLeft: viewLeft }]}>{noScheduleLabel}</LightText></LightView>
       )}
     </View>
   );

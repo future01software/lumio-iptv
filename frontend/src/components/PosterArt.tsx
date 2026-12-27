@@ -7,6 +7,7 @@ import { Ionicons } from "@expo/vector-icons";
 
 import { colors, font } from "@/src/theme/tokens";
 import { posterUri, imageTransition } from "@/src/utils/perf";
+import { IS_ANDROID_TV } from "@/src/tv/tv-size";
 
 export const POSTER_RADIUS = 10;
 /**
@@ -53,6 +54,20 @@ export const PosterArt = React.memo(function PosterArt({
   const showImage = !!posterUri(uri) && !failed;
   const allowed = useArtworkAllowed();
   const source = useMemo(() => ({ uri: posterUri(uri) as string }), [uri]);
+  if (IS_ANDROID_TV && showImage) {
+    // One view less per card: the picture carries the rounded tile itself.
+    return (
+      <Image
+        cachePolicy="memory-disk"
+        source={source}
+        style={[styles.art, style]}
+        contentFit={contentFit}
+        transition={imageTransition(200)}
+        recyclingKey={recyclingKey}
+        onError={() => setFailed(true)}
+      />
+    );
+  }
   return (
     <View style={[styles.art, style]}>
       {showImage && !allowed ? null : showImage ? (

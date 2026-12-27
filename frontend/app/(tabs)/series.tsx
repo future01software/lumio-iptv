@@ -3,14 +3,16 @@ import { CategoryMenu } from "@/src/tv/list-menus";
 import { arrangeGroups, useListPrefs } from "@/src/store/list-prefs-store";
 import { usePlayerSettings } from "@/src/store/player-settings-store";
 import { sortVod, VOD_SORTS } from "@/src/utils/sort-vod";
+import { inGroup } from "@/src/utils/in-group";
 import { FocusPressable } from "@/src/components/FocusPressable";
+import { LightText, LightView } from "@/src/tv/light";
 import { TvCategories, TvPosterGrid} from "@/src/tv/TvLists";
 import { tvSide } from "@/src/tv/side";
 import { useDeferredMount } from "@/src/tv/use-deferred-mount";
 import { useGrowing } from "@/src/hooks/use-growing";
 import { centreOn } from "@/src/tv/centre";
 import { IS_TIZEN } from "@/src/tv/is-tizen";
-import { androidTvFont, tvSize } from "@/src/tv/tv-size";
+import { androidTvFont, IS_ANDROID_TV, tvSize } from "@/src/tv/tv-size";
 import { ratioBox, ratioFill } from "@/src/tv/aspect";
 import React, { useMemo, useState, useDeferredValue, useRef } from "react";
 import { View, Text, StyleSheet, Platform, Pressable, ActivityIndicator, FlatList } from "react-native";
@@ -40,6 +42,7 @@ const MemoizedSeriesCard = React.memo(SeriesCard, (prev, next) => {
 });
 
 const ALL = "all";
+const CardPressable = IS_ANDROID_TV ? FocusPressable : Pressable;
 
 // Web/Electron: FlashList v2 keeps every cell it ever created in its recycle
 // pool, so one bad measurement (e.g. mid-resize) left all ~1600 posters mounted
@@ -57,9 +60,10 @@ function SeriesCard({ item, first, index, list, router, COL, GAP, gutter = CARD_
   const entered = useEntered("series", !!first);
   const [focused, setFocused] = useState(false);
   const { hasTVPreferredFocus, onFocusRemember } = useRememberedFocus(item.id);
+  const title = cleanIPTVName(item.name);
   return (
-    <View style={{ width: "100%", paddingVertical: GAP / 2, paddingHorizontal: gutter }}>
-      <Pressable
+    <LightView style={{ width: "100%", paddingVertical: GAP / 2, paddingHorizontal: gutter }}>
+      <CardPressable
         onFocus={() => { setFocused(true); onFocusRemember(); centreOn(list, index); }}
         onBlur={() => setFocused(false)}
         onPress={() => router.push({ pathname: "/series/[id]", params: { id: item.id } })}
@@ -67,11 +71,11 @@ function SeriesCard({ item, first, index, list, router, COL, GAP, gutter = CARD_
         focusable={true}
         hasTVPreferredFocus={entered || hasTVPreferredFocus}
       >
-        <PosterArt style={ratioFill} uri={item.logo} title={cleanIPTVName(item.name)} recyclingKey={item.id} />
-        <FocusRing visible={focused} />
-      </Pressable>
-      <Text style={[styles.cardName, focused && styles.cardNameFocused]} numberOfLines={2}>{cleanIPTVName(item.name)}</Text>
-    </View>
+        <PosterArt style={ratioFill} uri={item.logo} title={title} recyclingKey={item.id} />
+        {focused && <FocusRing visible />}
+      </CardPressable>
+      <LightText style={[styles.cardName, focused && styles.cardNameFocused]} numberOfLines={2} ellipsizeMode="tail">{title}</LightText>
+    </LightView>
   );
 }
 
@@ -105,19 +109,18 @@ function SeriesScreen() {
 
   const deferredSearch = useDeferredValue(search);
 
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const shown = useMemo(() => (playlist ? filterSeries(sortVod(playlist.series, sort), blocked) : []), [playlist, blocked, sort, prefs]);
   const items = useMemo(() => {
-    if (!playlist) return [];
-    let list = filterSeries(sortVod(playlist.series, sort), blocked);
-    if (group !== ALL) list = list.filter((m) => m.group === group);
+    let list = group === ALL ? shown : inGroup(shown, group);
     if (deferredSearch.trim()) {
       const q = deferredSearch.toLowerCase();
       list = list.filter((m) => m.name.toLowerCase().includes(q));
     }
     return list;
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [playlist, group, deferredSearch, blocked, sort, prefs]);
+  }, [shown, group, deferredSearch]);
 
-  const grow = useGrowing(items, `${group}|${deferredSearch}|${sort}`);
+  const grow = useGrowing(items, `${group}|${deferredSearch}|${sort}`, COL * 3);
 
   if (!playlist) return <SafeAreaView style={styles.empty}><Text style={styles.emptyText}>{t("home.no_playlist") || "Çalma listesi yok"}</Text></SafeAreaView>;
 

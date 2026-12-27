@@ -10,7 +10,19 @@ const KEEP = new Set([
   "trt", "bein", "tivibu", "sky", "fox", "bbc", "cnn", "discovery", "eurosport", "digi", "rai", "rtl", "canal", "the", "al", "super", "süper",
 ]);
 // "BEIN" and "bein", "SİNEMA" and "SINEMA" are the same word here.
-const low = (w: string) => w.toLocaleLowerCase("tr").replace(/ı/g, "i");
+const low = (w: string) => w.replace(/[İı]/g, "i").toLowerCase();
+
+// No \p{L} and no toLocaleLowerCase here: on an Android TV box these alone held the start of
+// the app up for most of a second.
+const isLetter = (c: string) => (c >= "a" && c <= "z") || (c >= "A" && c <= "Z") || (c > "\x7f" && c.toLowerCase() !== c.toUpperCase());
+function hasLetter(s: string) {
+  for (let i = 0; i < s.length; i++) if (isLetter(s[i])) return true;
+  return false;
+}
+function onlyLetters(s: string) {
+  for (let i = 0; i < s.length; i++) if (!isLetter(s[i])) return false;
+  return s.length > 0;
+}
 
 let forList: unknown = null;
 /** The words left out, as written in the list. */
@@ -45,12 +57,15 @@ function findBrands(list: { name: string }[]) {
   }
   const out = new Set<string>();
   for (const [w, rest] of byWord) {
-    if (rest.length < DISTINCT || !/^\p{L}+$/u.test(w) || KEEP.has(low(w))) continue;
+    if (rest.length < DISTINCT || !onlyLetters(w) || KEEP.has(low(w))) continue;
     const second = new Set<string>();
     for (const r of rest) {
-      const next = r.trimStart().split(" ", 1)[0];
+      let from = 0;
+      while (r[from] === " ") from++;
+      const to = r.indexOf(" ", from);
+      const next = to < 0 ? r.slice(from) : r.slice(from, to);
       // A number after it ("XTRA 1") is no name of its own.
-      if (/\p{L}/u.test(next)) second.add(next);
+      if (!second.has(next) && hasLetter(next)) second.add(next);
       if (second.size >= DISTINCT) break;
     }
     if (second.size >= DISTINCT) out.add(w);
@@ -69,5 +84,5 @@ export function withoutBrand(name: string): string {
   const at = name.indexOf(" ");
   if (at < 0 || !known.has(name.slice(0, at))) return name;
   const rest = name.slice(at).replace(/^[\s\-_:|•]+/, "");
-  return /\p{L}/u.test(rest) ? rest : name;
+  return hasLetter(rest) ? rest : name;
 }
