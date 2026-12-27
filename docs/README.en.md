@@ -76,8 +76,9 @@ carries the installers and a `latest.json` (version, download URLs, SHA-256) the
    cd android && ./gradlew assembleRelease
    ```
    On a Mac, `./build-mac.sh` builds `release/Lumio-IPTV-<version>.dmg` and the `mac` entry for `latest.json`.
-   Release APKs are signed with the key in `C:\Users\<you>\lumio-signing`, configured through
-   the `LUMIO_RELEASE_*` entries in `~/.gradle/gradle.properties`. **Back that key up**:
+   Release APKs are signed with a private key that is not in this repository: either through the
+   `LUMIO_RELEASE_*` entries in `~/.gradle/gradle.properties`, or with `apksigner` on the unsigned
+   packages of the "Build Android Release" workflow. **Back that key up**:
    without it no later APK can update an installed app.
 3. Publish (copies the installers, writes `latest.json` with checksums, creates the GitHub release):
    ```bash

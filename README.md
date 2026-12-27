@@ -15,11 +15,11 @@ Kendi M3U ya da Xtream Codes listeni ekle; kanallar, filmler ve diziler yerine o
 
 | Cihaz | Durum |
 |---|---|
-| **Mac** | [`.dmg` indir](https://github.com/future01software/lumio-iptv/releases/download/v1.3.1/Lumio-IPTV-1.3.1.dmg) |
-| **Windows** | [`.msi` indir](https://github.com/future01software/lumio-iptv/releases/download/v1.3.1/Lumio-IPTV-1.3.1.msi) |
-| **Samsung TV** | [İmzasız `.wgt` indir](https://github.com/future01software/lumio-iptv/releases/download/v1.3.1/Lumio-IPTV-1.3.1-samsung-unsigned.wgt), [kendi sertifikanla kur](#kurulum) |
-| **Android TV** | Çalışıyor, bir TV kutusunda denendi. İndirilecek `.apk` henüz yok; [kaynak koddan derlenir](docs/README.en.md#releasing-a-new-version) |
-| **Android telefon** | Aynı `.apk` ile gelecek |
+| **Mac** | [`.dmg` indir](https://github.com/future01software/lumio-iptv/releases/download/v1.3.2/Lumio-IPTV-1.3.2.dmg) |
+| **Windows** | [`.msi` indir](https://github.com/future01software/lumio-iptv/releases/download/v1.3.2/Lumio-IPTV-1.3.2.msi) |
+| **Samsung TV** | [İmzasız `.wgt` indir](https://github.com/future01software/lumio-iptv/releases/download/v1.3.2/Lumio-IPTV-1.3.2-samsung-unsigned.wgt), [kendi sertifikanla kur](#kurulum) |
+| **Android TV** | [`.apk` indir](https://github.com/future01software/lumio-iptv/releases/download/v1.3.2/Lumio-IPTV-1.3.2-universal.apk) |
+| **Android telefon** | [`.apk` indir](https://github.com/future01software/lumio-iptv/releases/download/v1.3.2/Lumio-IPTV-1.3.2-arm64-v8a.apk) |
 | **iPhone, iPad, tarayıcı** | [Kaynak koddan çalışır](docs/README.en.md#getting-started) |
 
 ## Kumandayla
@@ -61,8 +61,9 @@ Samsung TV'de ve Android TV'de izlerken menü aramazsın. Dört tuş yeter.
 
 **Windows:** `.msi` dosyasını çalıştır.
 
-**Android TV:** `.apk` yayımlandığında buradan inecek. Android bir uygulamayı ancak hep aynı anahtarla
-imzalanırsa günceller; bu yüzden deneme imzalı bir dosya koymuyoruz.
+**Android TV ve telefon:** `.apk` dosyasını cihazda aç. Android sorarsa, dosyayı açtığın uygulamaya
+"bilinmeyen uygulamaları yükleme" izni ver. Hangi dosyayı seçeceğini bilmiyorsan `universal` her cihazda
+çalışır.
 
 **Samsung TV:** TV'de geliştirici modunu aç, paketi Tizen Studio'da kendi Samsung sertifikanla imzala ve
 kur. Adımlar [CHANGELOG.md](CHANGELOG.md) içinde.
