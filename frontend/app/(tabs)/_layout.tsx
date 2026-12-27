@@ -22,7 +22,7 @@ import { ProfileSwitcher } from "@/src/components/profile/ProfileSwitcher";
 import { FocusPressable } from "@/src/components/FocusPressable";
 import Animated, { ReduceMotion, useAnimatedStyle, useSharedValue, withTiming, type SharedValue } from "react-native-reanimated";
 
-const isTVRail = Platform.OS !== "web";
+const isTVRail = Platform.OS !== "web" || IS_TIZEN;
 const RAIL_COLLAPSED = 68;
 const RAIL_EXPANDED = 208;
 // TVs crop a few percent off every edge (overscan); keep the rail clear of it.
@@ -49,10 +49,10 @@ const RailButton = memo(forwardRef<View, {
       {...({ nextFocusDown: nextFocusDown ?? undefined, nextFocusUp: nextFocusUp ?? undefined, hasTVPreferredFocus } as any)}
       style={({ hovered, focused }: any) => [
         styles.railButtonRow,
-        // On TV the active tab is only a soft tint until the remote is on it, so the
+        // On TV the open tab is only a soft tint until the remote is on it, so the
         // solid accent pill always marks where focus is (no extra white ring needed).
         active && { backgroundColor: isTVRail && !focused ? accentColor + "55" : accentColor },
-        (hovered || focused) && !active && { backgroundColor: "rgba(255,255,255,0.12)" },
+        (hovered || focused) && !active && { backgroundColor: isTVRail && focused ? accentColor : "rgba(255,255,255,0.12)" },
       ]}
     >
       {({ focused }: any) => {
@@ -62,7 +62,7 @@ const RailButton = memo(forwardRef<View, {
               <Ionicons name={icon} size={22} color={active || focused ? "#fff" : "#9CA3AF"} />
             </View>
             {expanded && (
-              <Text style={[styles.railLabel, (active || focused) && { color: "#fff" }, active && { fontWeight: "700" }]} numberOfLines={1}>{label}</Text>
+              <Text style={[styles.railLabel, (active || focused) && { color: "#fff" }, (isTVRail ? focused : active) && { fontWeight: "700" }]} numberOfLines={1}>{label}</Text>
             )}
           </>
         );
@@ -106,6 +106,7 @@ function Sidebar({ onExpandedChange, shift }: { onExpandedChange?: (v: boolean) 
   const pathname = usePathname();
   const router = useRouter();
   const activeProfile = useProfiles((s) => s.active());
+  const { accentColor } = useTheme();
   const [switcherOpen, setSwitcherOpen] = useState(false);
 
   const navItems = [
@@ -231,7 +232,7 @@ function Sidebar({ onExpandedChange, shift }: { onExpandedChange?: (v: boolean) 
         {...(tags.profile ? ({ nextFocusUp: tags.profile } as any) : null)}
         onPress={() => setSwitcherOpen(true)}
         {...railFocus("profile")}
-        style={({ focused }: any) => [styles.railButtonRow, focused && { backgroundColor: "rgba(255,255,255,0.12)" }]}
+        style={({ focused }: any) => [styles.railButtonRow, focused && { backgroundColor: isTVRail ? accentColor : "rgba(255,255,255,0.12)" }]}
         testID="rail-profile"
       >
         <View style={styles.railIconSlot}>

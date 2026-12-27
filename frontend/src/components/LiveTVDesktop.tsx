@@ -641,12 +641,12 @@ export default function LiveTVDesktop() {
 
                 {previewCurrentProg ? (
                   <View style={styles.infoProgBox}>
-                    <Text style={styles.infoNowPlaying}>Şimdi yayında</Text>
+                    <Text style={styles.infoNowPlaying}>ŞİMDİ YAYINDA</Text>
                     <Text style={styles.infoProgTitle} numberOfLines={2}>{previewCurrentProg.title}</Text>
                     
                     <View style={styles.progMeta}>
                       <Text style={styles.progTime}>{fmtTime(previewCurrentProg.start)} - {fmtTime(previewCurrentProg.stop)}</Text>
-                      <Text style={styles.progDuration}>{Math.round(getDurationMin(previewCurrentProg.start, previewCurrentProg.stop))} min</Text>
+                      <Text style={styles.progDuration}>{Math.round(getDurationMin(previewCurrentProg.start, previewCurrentProg.stop))} dk</Text>
                     </View>
                     
                     {/* Progress Bar */}
@@ -658,7 +658,7 @@ export default function LiveTVDesktop() {
 
                     {previewNextProg && (
                       <View style={styles.upNextBox}>
-                        <Text style={styles.infoNowPlaying}>Sıradaki</Text>
+                        <Text style={styles.infoNowPlaying}>SIRADAKİ</Text>
                         <Text style={styles.upNextTitle}>{previewNextProg.title}</Text>
                         <Text style={styles.progTime}>{fmtTime(previewNextProg.start)} - {fmtTime(previewNextProg.stop)}</Text>
                         {(() => {
@@ -988,7 +988,7 @@ const styles = StyleSheet.create({
   zapOverlay: { position: "absolute", top: 12, right: 12, backgroundColor: "rgba(0,0,0,0.75)", paddingHorizontal: 14, paddingVertical: 6, borderRadius: radius.md, zIndex: 30 },
   zapText: { color: "#fff", fontSize: 22, fontWeight: "800", letterSpacing: 2, fontVariant: ["tabular-nums"] },
   
-  infoWrapper: { flex: 1, minWidth: 0, padding: spacing.lg, backgroundColor: colors.surfaceSecondary, borderLeftWidth: 1, borderColor: colors.border },
+  infoWrapper: { overflow: "hidden", flex: 1, minWidth: 0, padding: spacing.lg, backgroundColor: colors.surfaceSecondary, borderLeftWidth: 1, borderColor: colors.border },
   infoChHeader: { flexDirection: "row", alignItems: "center", gap: 16, marginBottom: 24, borderBottomWidth: 1, borderColor: colors.border, paddingBottom: 16 },
   infoChLogo: { width: 64, height: 64, borderRadius: 8, backgroundColor: colors.surface },
   infoChName: { color: colors.onSurface, fontSize: tvText(26, 20), fontWeight: "800" },
@@ -996,13 +996,14 @@ const styles = StyleSheet.create({
   
   infoProgBox: { flex: 1 },
   infoNowPlaying: { color: colors.textMuted, fontSize: tvText(16, 12), textTransform: "uppercase", fontWeight: "700", marginBottom: 6 },
-  infoProgTitle: { color: colors.onSurface, fontSize: 24, fontWeight: "700", marginBottom: 12 },
+  // A clipped text shrinks to nothing on the web when the card is too short for everything.
+  infoProgTitle: { flexShrink: 0, color: colors.onSurface, fontSize: 24, fontWeight: "700", marginBottom: 12 },
   progMeta: { flexDirection: "row", alignItems: "center", gap: 16, marginBottom: 12 },
   progTime: { color: colors.textMuted, fontSize: tvText(18, 14), fontWeight: "600" },
   progDuration: { color: colors.textMuted, fontSize: tvText(17, 14) },
   progressTrack: { height: 4, backgroundColor: colors.border, borderRadius: 2, marginBottom: 16, overflow: "hidden" },
   progressFill: { height: "100%", borderRadius: 2 },
-  infoProgDesc: { color: colors.textMuted, fontSize: tvText(18, 14), lineHeight: ON_TV ? 26 : 22 },
+  infoProgDesc: { flexShrink: 0, color: colors.textMuted, fontSize: tvText(18, 14), lineHeight: ON_TV ? 26 : 22 },
   upNextBox: { marginTop: 24, paddingTop: 16, borderTopWidth: 1, borderColor: colors.border },
   remindBtn: { flexDirection: "row", alignItems: "center", gap: 6, alignSelf: "flex-start", marginTop: 10, paddingVertical: 6, paddingHorizontal: 12, borderRadius: radius.pill, borderWidth: 2, borderColor: colors.borderStrong },
   remindText: { color: "#fff", fontSize: tvText(16, 12), fontWeight: "700" },

@@ -295,18 +295,21 @@ function move(dir: Dir, retry = true, heldMs = 0) {
   const tvList = cur as TvListElement;
   if (tvList.tvMove?.(dir, heldMs)) return;
   const root = scope();
+  const page = root === document ? pane() : null;
   const from = tvList.tvCursorRect?.() ?? rectOf(cur);
   // Try the list the focus is in before the whole page (other tabs stay mounted behind this
   // one): on the TV measuring every control costs more than drawing the result.
   const vertical = dir === "up" || dir === "down";
   const list = scrollers(cur).find((s) => (vertical ? s.scrollHeight > s.clientHeight + 1 : s.scrollWidth > s.clientWidth + 1));
-  let next = (list && best(from, dir, list, cur)) || best(from, dir, root, cur);
+  // Up and down stay in the settings page or in its column. Looking only there matters: a
+  // row of the other one can be nearer, and would hide the control below.
+  const column = page && vertical ? (page.contains(cur) ? page : cur.closest<HTMLElement>("[data-tvside]")) : null;
+  let next = (list && best(from, dir, list, cur)) || best(from, dir, column ?? root, cur);
   if (dir === "right" && cur.closest("[data-tvside]")) {
     const rows = Array.from(root.querySelectorAll<HTMLElement>("[data-tvrow]")).filter(reachable);
     next = rows.find((e) => e.dataset.tvrow === "selected") ?? rows.sort((a, b) => rectOf(a).top - rectOf(b).top)[0] ?? next;
   }
 
-  const page = root === document ? pane() : null;
   if (page) {
     const inPage = page.contains(cur);
     const side = cur.closest("[data-tvside]");
@@ -316,7 +319,6 @@ function move(dir: Dir, retry = true, heldMs = 0) {
       return;
     }
     if (dir === "left" && inPage && !(next && page.contains(next))) next = activeSideItem() ?? next;
-    if (vertical && (inPage || side) && next && !(inPage ? page : side!).contains(next)) next = null;
     if (dir === "left" && inPage && next && !page.contains(next)) return focus(next);
   }
 

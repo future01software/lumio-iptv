@@ -5,6 +5,7 @@ import { Image } from "expo-image";
 import { LinearGradient } from "expo-linear-gradient";
 import { Ionicons } from "@expo/vector-icons";
 import { useLocalSearchParams, useRouter } from "expo-router";
+import { IS_TIZEN } from "@/src/tv/is-tizen";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { useIPTV } from "@/src/store/iptv-store";
@@ -315,6 +316,7 @@ function MetaPill({ text }: { text: string }) {
 function DownloadActionRow({ item, accentColor, isTVStyle, onDownload, onPause, onResume, onCancel }: any) {
   const [dlFocused, setDlFocused] = React.useState(false);
 
+  if (!item && IS_TIZEN) return null;
   if (!item && Platform.OS === "web") {
     return (
       <View style={[styles.dlBtn, { borderColor: colors.border, opacity: 0.6 }]}>

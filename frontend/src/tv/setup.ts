@@ -89,6 +89,8 @@ if (IS_TIZEN && typeof window !== "undefined") {
     [data-tvdim] > * { transition: opacity 160ms; }
     [data-tvdim]:focus-within > * { opacity: 0.4; }
     [data-tvdim]:focus-within > [data-tvmark], [data-tvdim]:focus-within > [data-tvdimself]:focus-within { opacity: 1; }
+    /* The menu on the left marks its own row with the accent colour. */
+    #tv-rail [data-tvmark] { box-shadow: none !important; transform: none !important; }
     [data-tvmark="lit"] { background-color: rgba(255,255,255,0.14) !important; }
     /* Tabs behind the open one stay mounted; don't lay out or paint them. */
     [style*="z-index: -1"] > [aria-hidden="true"] { content-visibility: hidden; }

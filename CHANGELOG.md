@@ -9,6 +9,9 @@ The first Android packages to download, for TVs and phones.
   ve TV rehberi de aynı görünür.
 - Sağlayıcının bütün kanallarının başına yazdığı kendi adı listede gösterilmez; kanalın adı kalır.
 - Logosu olmayan kanallar rastgele renkler yerine tek, sakin bir rozetle durur.
+- Sol menüde kumandanın üstünde olduğu satır artık dolu renkle belli; açık sayfa soluk kalır.
+- Samsung TV: Ayarlar > Görünüm'de dil seçimine kumandayla inilebiliyor; Canlı TV kartında o an
+  oynayan programın adı yeniden görünüyor.
 - Mac, Windows ve telefonda izlerken açılan liste sadeleşti: kategori adına basınca kategoriler ve
   arama gelir.
 
