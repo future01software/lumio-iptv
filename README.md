@@ -15,11 +15,11 @@ Kendi M3U ya da Xtream Codes listeni ekle; kanallar, filmler ve diziler yerine o
 
 | Cihaz | Durum |
 |---|---|
-| **Mac** | [`.dmg` indir](https://github.com/future01software/lumio-iptv/releases/download/v1.3.4/Lumio-IPTV-1.3.4.dmg) |
-| **Windows** | [`.msi` indir](https://github.com/future01software/lumio-iptv/releases/download/v1.3.4/Lumio-IPTV-1.3.4.msi) |
-| **Samsung TV** | [İmzasız `.wgt` indir](https://github.com/future01software/lumio-iptv/releases/download/v1.3.4/Lumio-IPTV-1.3.4-samsung-unsigned.wgt), [kendi sertifikanla kur](#kurulum) |
-| **Android TV** | [`.apk` indir](https://github.com/future01software/lumio-iptv/releases/download/v1.3.4/Lumio-IPTV-1.3.4-universal.apk) |
-| **Android telefon** | [`.apk` indir](https://github.com/future01software/lumio-iptv/releases/download/v1.3.4/Lumio-IPTV-1.3.4-arm64-v8a.apk) |
+| **Mac** | [`.dmg` indir](https://github.com/future01software/lumio-iptv/releases/download/v1.3.5/Lumio-IPTV-1.3.5.dmg) |
+| **Windows** | [`.msi` indir](https://github.com/future01software/lumio-iptv/releases/download/v1.3.5/Lumio-IPTV-1.3.5.msi) |
+| **Samsung TV** | [İmzasız `.wgt` indir](https://github.com/future01software/lumio-iptv/releases/download/v1.3.5/Lumio-IPTV-1.3.5-samsung-unsigned.wgt), [kendi sertifikanla kur](#kurulum) |
+| **Android TV** | [`.apk` indir](https://github.com/future01software/lumio-iptv/releases/download/v1.3.5/Lumio-IPTV-1.3.5-universal.apk) |
+| **Android telefon** | [`.apk` indir](https://github.com/future01software/lumio-iptv/releases/download/v1.3.5/Lumio-IPTV-1.3.5-arm64-v8a.apk) |
 | **iPhone, iPad, tarayıcı** | [Kaynak koddan çalışır](docs/README.en.md#getting-started) |
 
 ## Kumandayla
