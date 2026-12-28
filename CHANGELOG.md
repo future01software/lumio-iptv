@@ -1,5 +1,18 @@
 # Yenilikler / What's new
 
+## 1.3.5
+
+Android telefonlar:
+
+- Alt menünün yazıları telefonun tuş çubuğunun altında kalmıyor; çubuk uygulamayla aynı koyulukta.
+- Oynatıcıda tuş çubuğu gizleniyor (kenardan kaydırınca gelir) ve bütün düğmeler tek sırada.
+- Yazılar telefonun büyük yazı ayarını bir yere kadar izliyor; düğmeler ve başlıklar taşmıyor.
+- Daha sade ana sayfa: küçülen tanıtım alanı, afişler ve kanal kutuları.
+
+### In short (English)
+- Android phones: nothing lies under the system keys, the player uses the whole screen, large
+  system text no longer breaks the layout, and the home page is calmer.
+
 ## 1.3.4
 
 - **Tek görünüm:** kumandanın üstünde olduğu yer her ekranda aynı biçimde belli. Düğmeler tema

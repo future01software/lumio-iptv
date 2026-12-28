@@ -1,5 +1,6 @@
 import React from "react";
 import { View, Text, StyleSheet, Platform } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { LinearGradient } from "expo-linear-gradient";
 
 import { CastButton, AirPlayButton } from "@/src/components/CastButton";
@@ -46,6 +47,7 @@ export function PlayerTopBar({
   onInteract,
 }: Props) {
   const { isTV } = useResponsive();
+  const insets = useSafeAreaInsets();
   if (ON_TV) {
     // As over live TV: what it is on the left, the time on the right; Back is on the remote.
     return (
@@ -56,7 +58,7 @@ export function PlayerTopBar({
     );
   }
   return (
-    <LinearGradient colors={shadeGradient(TOP_GRADIENT, usePlayerSettings.getState().osdShade) as any} style={styles.root} pointerEvents="box-none">
+    <LinearGradient colors={shadeGradient(TOP_GRADIENT, usePlayerSettings.getState().osdShade) as any} style={[styles.root, { paddingTop: Math.max(insets.top + 6, Platform.OS === "web" ? 30 : 14), paddingLeft: spacing.lg + insets.left, paddingRight: spacing.lg + insets.right }]} pointerEvents="box-none">
       <PlayerIconButton icon="chevron-down" size={26} onPress={onBack} testID="player-back" accentColor={accentColor} onInteract={onInteract} />
       <View style={styles.titleBlock}>
         <Text style={styles.title} numberOfLines={1}>{title}</Text>
@@ -91,13 +93,11 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     gap: spacing.md,
-    paddingHorizontal: spacing.lg,
-    paddingTop: Platform.OS === "ios" ? 50 : 30,
     paddingBottom: spacing.xl,
   },
   strip: { height: 130, paddingTop: 32, paddingHorizontal: 56, flexDirection: "row", justifyContent: "space-between" },
   stripText: { color: "#fff", fontSize: tvText(21, 16), fontWeight: "600" },
   titleBlock: { flex: 1 },
-  title: { color: "#fff", fontSize: font.xl, fontWeight: "800" },
+  title: { color: "#fff", fontSize: Platform.OS === "web" ? font.xl : font.lg, fontWeight: "800" },
   subtitle: { color: "rgba(255,255,255,0.6)", fontSize: font.sm, fontWeight: "700", letterSpacing: 1 },
 });

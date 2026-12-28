@@ -5,7 +5,7 @@ import { useCallback, useEffect, useState } from "react";
 import { LogBox, StatusBar, Platform, Dimensions, View } from "react-native";
 import { Image } from "expo-image";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
-import { SafeAreaProvider } from "react-native-safe-area-context";
+import { SafeAreaProvider, useSafeAreaInsets } from "react-native-safe-area-context";
 import * as Device from 'expo-device';
 import * as ScreenOrientation from "expo-screen-orientation";
 
@@ -39,6 +39,26 @@ function FirstScreen({ onMounted }: { onMounted: () => void }) {
   const mounted = (useSegments() as string[]).length > 0;
   useEffect(() => { if (mounted) onMounted(); }, [mounted, onMounted]);
   return null;
+}
+
+/** The navigator. On Android phones the screens end where the system keys begin. */
+function Screens() {
+  const insets = useSafeAreaInsets();
+  const { bottom, left, right } = Platform.OS === "android" ? insets : { bottom: 0, left: 0, right: 0 };
+  const sides = { backgroundColor: "#000", paddingLeft: left, paddingRight: right };
+  return (
+    <Stack screenOptions={{ headerShown: false, contentStyle: { ...sides, paddingBottom: bottom }, animation: "fade" }}>
+      <Stack.Screen name="index" />
+      <Stack.Screen name="login" />
+      {/* The tab bar makes room for the keys itself. */}
+      <Stack.Screen name="(tabs)" options={{ contentStyle: sides }} />
+      {/* The player covers the whole screen; the keys come back with a swipe. */}
+      <Stack.Screen
+        name="player"
+        options={{ presentation: "fullScreenModal", animation: "fade", navigationBarHidden: true, contentStyle: { backgroundColor: "#000" } }}
+      />
+    </Stack>
+  );
 }
 
 export default function RootLayout() {
@@ -194,21 +214,7 @@ export default function RootLayout() {
             appReady unmounted and remounted this whole layout ~1s into launch (the intro
             played twice and every store init ran twice). The intro covers it until ready,
             and the index route waits for the stores before redirecting. */}
-        <Stack
-          screenOptions={{
-            headerShown: false,
-            contentStyle: { backgroundColor: "#000" },
-            animation: "fade",
-          }}
-            >
-          <Stack.Screen name="index" />
-          <Stack.Screen name="login" />
-          <Stack.Screen name="(tabs)" />
-          <Stack.Screen
-            name="player"
-            options={{ presentation: "fullScreenModal", animation: "fade" }}
-          />
-        </Stack>
+        <Screens />
         {!firstScreenMounted && <FirstScreen onMounted={noteFirstScreen} />}
         {appReady && !locked && introFinished && <ReminderBanner />}
         {appReady && !locked && introFinished && <UpdatePrompt />}

@@ -1,6 +1,7 @@
 import { IS_TIZEN } from "@/src/tv/is-tizen";
 import React, { useEffect, useState } from "react";
 import { View, Text, StyleSheet, Platform } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { LinearGradient } from "expo-linear-gradient";
 import Slider from "@react-native-community/slider";
 
@@ -69,6 +70,7 @@ export function PlayerControlBar({
   volume,
 }: Props) {
   const { isTV } = useResponsive();
+  const insets = useSafeAreaInsets();
   // Play/Pause takes focus when the controls appear, then lets go. Left on, every re-render
   // (e.g. the resize label changing after a press) yanked focus back to Play/Pause, so the
   // next OK press hit the wrong button.
@@ -125,7 +127,10 @@ export function PlayerControlBar({
   return (
     <LinearGradient
       colors={shadeGradient(tv ? BOTTOM_GRADIENT_TV : BOTTOM_GRADIENT, usePlayerSettings.getState().osdShade) as any}
-      style={[styles.root, tv && styles.rootTV]}
+      style={[
+        styles.root,
+        tv ? styles.rootTV : { paddingLeft: spacing.lg + insets.left, paddingRight: spacing.lg + insets.right, paddingBottom: Math.max(insets.bottom + 8, Platform.OS === "web" ? 28 : 16) },
+      ]}
       pointerEvents="box-none"
     >
       {tv && (
@@ -141,22 +146,22 @@ export function PlayerControlBar({
       {collapseActions ? (
         // Phones: the three main buttons for the thumb, the rest behind "more".
         <>
-          <View style={styles.transportRow}>
+          {/* The menu takes the place of the buttons instead of lying over them. */}
+          {moreOpen ? <PlayerMoreMenu visible actions={actions} accentColor={accentColor} onInteract={onInteract} /> : <View style={styles.transportRow}>
             <PlayerIconButton icon={prevIcon} size={30} onPress={onSeekBack} testID="player-seek-back" accentColor={accentColor} onInteract={onInteract} />
             <PlayerIconButton icon={isPlaying ? "pause" : "play"} size={34} bg={accentColor} onPress={onTogglePlay} testID="player-play-toggle" accentColor={accentColor} hasTVPreferredFocus={preferred} onInteract={onInteract} />
             <PlayerIconButton icon={nextIcon} size={30} onPress={onSeekForward} testID="player-seek-fwd" accentColor={accentColor} onInteract={onInteract} />
-          </View>
+          </View>}
           <View style={styles.moreRow}>
             {isLive && mute}
-            <PlayerIconButton icon="ellipsis-horizontal" onPress={onToggleMore} testID="player-more" accentColor={accentColor} onInteract={onInteract} />
+            <PlayerIconButton icon={moreOpen ? "close" : "ellipsis-horizontal"} onPress={onToggleMore} testID="player-more" accentColor={accentColor} onInteract={onInteract} />
           </View>
-          <PlayerMoreMenu visible={moreOpen} actions={actions} accentColor={accentColor} onInteract={onInteract} />
         </>
       ) : (
         <View style={styles.tiles}>
-          <PlayerIconButton icon={isLive ? "play-skip-back" : prevIcon} label={isLive ? "Önceki" : "10 sn geri"} onPress={onSeekBack} testID="player-seek-back" accentColor={accentColor} onInteract={onInteract} />
+          <PlayerIconButton icon={prevIcon} label={isLive ? "Önceki" : "10 sn geri"} onPress={onSeekBack} testID="player-seek-back" accentColor={accentColor} onInteract={onInteract} />
           <PlayerIconButton icon={isPlaying ? "pause" : "play"} label={isPlaying ? "Durdur" : "Oynat"} onPress={onTogglePlay} testID="player-play-toggle" accentColor={accentColor} hasTVPreferredFocus={preferred} onInteract={onInteract} />
-          <PlayerIconButton icon={isLive ? "play-skip-forward" : nextIcon} label={isLive ? "Sonraki" : "10 sn ileri"} onPress={onSeekForward} testID="player-seek-fwd" accentColor={accentColor} onInteract={onInteract} />
+          <PlayerIconButton icon={nextIcon} label={isLive ? "Sonraki" : "10 sn ileri"} onPress={onSeekForward} testID="player-seek-fwd" accentColor={accentColor} onInteract={onInteract} />
           {actions.map((a) => (
             <PlayerIconButton key={a.key} icon={a.icon} label={a.label} active={a.active} disabled={a.disabled} onPress={a.onPress} onInteract={onInteract} testID={a.testID} accentColor={accentColor} />
           ))}

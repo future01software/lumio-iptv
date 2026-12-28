@@ -14,7 +14,7 @@ import android.view.WindowManager
  * report 320dpi = 960x540dp, 240dpi = 1280x720dp or 160dpi = 1920x1080dp), so the same
  * screen looks huge on one box and tiny on another. On TVs we override the density so the
  * window is always 1600x900dp (1280x720 reads too large from the couch, 1920x1080 too
- * small) - scaled to whatever the real resolution is. Phones and tablets are left untouched.
+ * small) - scaled to whatever the real resolution is. Phones and tablets keep their density.
  *
  * The override is a Configuration (densityDpi only) on the Application and Activity base
  * contexts. An earlier version poked DisplayMetrics fields directly: Android resets those on
@@ -28,6 +28,8 @@ object TvScale {
   private const val CANVAS_H = 900f
   /** Text reads small from the couch on the 1600x900 canvas; enlarge text only, not layout. */
   private const val TV_TEXT_BOOST = 1.12f
+  /** Phones: follow the system font size only up to here; beyond it rows and buttons overflow. */
+  private const val PHONE_TEXT_MAX = 1.1f
 
   /**
    * Reads the UI mode from the context's own configuration rather than UiModeManager: in
@@ -42,19 +44,30 @@ object TvScale {
   }
 
   /**
-   * Override carrying densityDpi and a boosted fontScale (the user's font size setting x
+   * On phones see phoneConfiguration. On TVs an override carrying densityDpi and a boosted fontScale (the user's font size setting x
    * TV_TEXT_BOOST; every other field undefined, so orientation etc. keep following the
-   * system), or null when not on a TV.
+   * system).
    */
   fun overrideConfiguration(base: Context): Configuration? = try {
-    tvConfiguration(base)
+    if (isTv(base)) tvConfiguration(base) else phoneConfiguration(base)
   } catch (e: Exception) {
     // Scaling is cosmetic; never let it stop the app from launching.
     null
   }
 
+  /**
+   * Phones and tablets: capped text, and always the dark mode the app is drawn in. In a light
+   * system theme Android put a white strip with grey keys over the bottom of the screen.
+   */
+  private fun phoneConfiguration(base: Context): Configuration {
+    val now = base.resources.configuration
+    return Configuration().apply {
+      fontScale = minOf(now.fontScale, PHONE_TEXT_MAX)
+      uiMode = (now.uiMode and Configuration.UI_MODE_TYPE_MASK) or Configuration.UI_MODE_NIGHT_YES
+    }
+  }
+
   private fun tvConfiguration(base: Context): Configuration? {
-    if (!isTv(base)) return null
     val (w, h) = realSize(base)
     if (w <= 0 || h <= 0) return null
     val density = minOf(maxOf(w, h) / CANVAS_W, minOf(w, h) / CANVAS_H)
@@ -66,7 +79,7 @@ object TvScale {
     }
   }
 
-  /** The Application's base context with the TV density applied. */
+  /** The Application's base context with the override applied. */
   fun wrap(base: Context): Context {
     val config = overrideConfiguration(base) ?: return base
     return base.createConfigurationContext(config)

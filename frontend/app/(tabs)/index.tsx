@@ -2,6 +2,7 @@ import { fillTone } from "@/src/utils/color";
 import { IS_TIZEN } from "@/src/tv/is-tizen";
 import { rightClick } from "@/src/components/SideItem";
 import { focusGrow, focusWash } from "@/src/theme/focus";
+import { isTVStyleLayout } from "@/src/utils/form-factor";
 import { androidTvFont, IS_ANDROID_TV, ON_TV, tvText } from "@/src/tv/tv-size";
 import { HomeCardMenu } from "@/src/tv/HomeCardMenu";
 import { useOkHold } from "@/src/tv/android-keys";
@@ -38,6 +39,14 @@ import { useSeriesEpisodes } from "@/src/store/series-episodes-store";
 import { buildContinueWatching, type ContinueEntry } from "@/src/utils/continue-watching";
 import { ProfileAvatar } from "@/src/components/profile/ProfileAvatar";
 import type { Channel, Movie, Series } from "@/src/types/iptv";
+
+const { width, height: screenHeight } = Dimensions.get("window");
+/** Phones get their own, smaller measures: three posters and a banner that leaves room for the rows. */
+const PHONE = !isTVStyleLayout(ON_TV) && Math.min(width, screenHeight) < 600;
+const phone = <T,>(small: T, other: T): T => (PHONE ? small : other);
+const SHORT = Math.min(width, screenHeight);
+/** Space on both sides of a card, for the light around it on a TV. */
+const GUTTER = phone(5, CARD_GUTTER);
 
 const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
 /**
@@ -125,13 +134,12 @@ function HeroButton({ icon, label, onPress, testID, primary, accentColor }: any)
         animatedStyle,
       ]}
     >
-      <Ionicons name={icon} size={primary ? 20 : 18} color={primary ? "#fff" : colors.onSurface} />
+      <Ionicons name={icon} size={phone(16, primary ? 20 : 18)} color={primary ? "#fff" : colors.onSurface} />
       <Text style={primary ? styles.heroPrimaryText : styles.heroGhostText}>{label}</Text>
     </CardPressable>
   );
 }
 
-const { width, height: screenHeight } = Dimensions.get("window");
 
 function Home() {
   const router = useRouter();
@@ -271,7 +279,7 @@ function Home() {
   );
 
   // Kept the same between renders, so that a change in one row doesn't redraw the others.
-  const POSTER_W = isTVStyle ? width * 0.14 : Math.min(width * 0.32, 160);
+  const POSTER_W = isTVStyle ? width * 0.14 : phone((SHORT - spacing.lg - 8) / 3.25, Math.min(width * 0.32, 160));
   const renderContinue = useCallback(({ item, index }: any) => <ContinueWatchingCard first={index === 0} item={item} router={router} accentColor={accentColor} POSTER_W={POSTER_W} />, [router, accentColor, POSTER_W]);
   const renderChannel = useCallback(({ item, index }: any) => <ChannelMini first={index === 0} channel={item} epg={epgByChannel[item.epg_channel_id || ""]} router={router} />, [router, epgByChannel]);
   const renderMovie = useCallback(({ item, index }: any) => <HomePosterCard first={index === 0} item={item} router={router} POSTER_W={POSTER_W} />, [router, POSTER_W]);
@@ -476,7 +484,7 @@ const HeroCarousel = React.memo(function HeroCarousel({ slides: heroSlides, repl
   const heroPosterUri = getImageUrl(heroTmdb?.poster_path || null) || hero?.logo || undefined;
 
   return (
-    <MaybeAnimatedView {...(IS_TIZEN ? ({ dataSet: { tvsection: "top" } } as any) : null)} style={[styles.hero, { height: hero ? (isTVStyle ? 600 : width * 1.1) : (isTVStyle ? 120 : 120) }, !LOW_END && heroAnimatedStyle]}>
+    <MaybeAnimatedView {...(IS_TIZEN ? ({ dataSet: { tvsection: "top" } } as any) : null)} style={[styles.hero, { height: hero ? (isTVStyle ? 600 : phone(280, width * 1.1)) : (isTVStyle ? 120 : 120) }, !LOW_END && heroAnimatedStyle]}>
       {hero ? (
         <>
           {/* Prefer a real TMDB backdrop (wide, made for this) - only light-dim it.
@@ -504,7 +512,7 @@ const HeroCarousel = React.memo(function HeroCarousel({ slides: heroSlides, repl
       <SafeAreaView style={[
         styles.heroContent, 
         { 
-          paddingTop: isTVStyle ? 120 : spacing.xl, 
+          paddingTop: isTVStyle ? 120 : phone(spacing.sm, spacing.xl),
           paddingBottom: isTVStyle ? (hero ? 80 : spacing.sm) : (hero ? spacing.xl : spacing.sm), 
           justifyContent: hero ? (isTVStyle ? "flex-end" : "space-between") : "flex-start"
         }
@@ -517,13 +525,13 @@ const HeroCarousel = React.memo(function HeroCarousel({ slides: heroSlides, repl
             </Text>
             <View style={{ flexDirection: "row", gap: spacing.lg, alignItems: "center" }}>
               <TouchableOpacity onPress={() => router.push("/epg")}>
-                <Ionicons name="tv-outline" size={24} color={colors.onSurface} />
+                <Ionicons name="tv-outline" size={22} color={colors.onSurface} />
               </TouchableOpacity>
               <TouchableOpacity onPress={() => router.push("/search")} testID="home-search-button">
-                <Ionicons name="search" size={24} color={colors.onSurface} />
+                <Ionicons name="search" size={22} color={colors.onSurface} />
               </TouchableOpacity>
               <TouchableOpacity onPress={() => router.push("/profiles")}>
-                <ProfileAvatar avatar={activeProfile?.avatar} color={activeProfile?.color} size={30} />
+                <ProfileAvatar avatar={activeProfile?.avatar} color={activeProfile?.color} size={28} />
               </TouchableOpacity>
             </View>
           </View>
@@ -545,7 +553,7 @@ const HeroCarousel = React.memo(function HeroCarousel({ slides: heroSlides, repl
             )}
             <View style={{ flex: 1, gap: spacing.sm }}>
               <Text style={styles.heroLabel}>{t("home.featured")}</Text>
-              <Text style={styles.heroTitle} numberOfLines={2}>
+              <Text style={styles.heroTitle} numberOfLines={phone(1, 2)}>
                 {cleanIPTVName(hero.name)}
               </Text>
               {!!heroTmdb?.overview && (
@@ -680,7 +688,7 @@ const ContinueWatchingCard = React.memo(function ContinueWatchingCard({ first, i
   return (
     <View
       ref={holdRef}
-      style={[styles.posterCard, { width: POSTER_W, paddingHorizontal: CARD_GUTTER }]}
+      style={[styles.posterCard, { width: POSTER_W, paddingHorizontal: GUTTER }]}
       {...hoverProps(setHovered)}
       {...rightClick(() => setMenu(true))}
     >
@@ -772,7 +780,7 @@ const HomePosterCard = React.memo(function HomePosterCard({ first, item, router,
     useFocusScale(1.05, `${row}:${item.item_id || item.id}`);
   const toRail = useLeftToRail(!!first, focused);
   return (
-    <View style={{ width: POSTER_W, paddingHorizontal: CARD_GUTTER }}>
+    <View style={{ width: POSTER_W, paddingHorizontal: GUTTER }}>
       <CardPressable
         {...toRail}
         hasTVPreferredFocus={hasTVPreferredFocus}
@@ -831,7 +839,7 @@ const ChannelMini = React.memo(function ChannelMini({ first, channel, epg, route
       onPressOut={handlePressOut}
       style={[
         styles.channelCard,
-        { borderRadius: radius.md, borderWidth: 4, borderColor: "transparent", padding: 2 },
+        { borderRadius: radius.md, borderWidth: phone(0, 4), borderColor: "transparent", padding: phone(0, 2) },
         focused && focusWash(),
         animatedStyle,
       ]}
@@ -849,11 +857,11 @@ const ChannelMini = React.memo(function ChannelMini({ first, channel, epg, route
           logo={channel.logo}
           style={{ borderRadius: radius.md }}
           imageStyle={styles.channelLogo}
-          textStyle={{ fontSize: 20 }}
+          textStyle={{ fontSize: phone(16, 20) }}
         />
       </View>
       <Text style={styles.channelName} numberOfLines={1}>{cleanChannelName(channel.name)}</Text>
-      <Text style={styles.channelEpg} numberOfLines={1}>{current?.title || "Yayın akışı yok"}</Text>
+      {(!PHONE || !!current?.title) && <Text style={styles.channelEpg} numberOfLines={1}>{current?.title || "Yayın akışı yok"}</Text>}
     </CardPressable>
     {menu && <HomeCardMenu kind="recent" id={channel.id} name={cleanChannelName(channel.name)} onClose={() => setMenu(false)} />}
     {hovered && !IS_TIZEN && <RemoveButton onPress={() => removeRecent(channel.id)} testID={`recent-remove-${channel.id}`} />}
@@ -872,7 +880,7 @@ const styles = StyleSheet.create({
   emptyBtn: { flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: spacing.xl, paddingVertical: 12, borderRadius: radius.pill, marginTop: spacing.md },
   emptyBtnText: { color: "#000", fontWeight: "700", fontSize: font.base },
   hero: { width: "100%" },
-  heroContent: { flex: 1, padding: spacing.xl },
+  heroContent: { flex: 1, padding: phone(spacing.lg, spacing.xl) },
   heroTop: { flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
   heroBrand: { fontSize: font.xl, fontWeight: "800", letterSpacing: -0.5, textShadowColor: "rgba(0,0,0,0.8)", textShadowOffset: { width: 0, height: 1 }, textShadowRadius: 4 },
   heroExpandBtn: {
@@ -889,32 +897,32 @@ const styles = StyleSheet.create({
   heroOverview: { color: "rgba(255,255,255,0.75)", fontSize: font.base, lineHeight: 20, maxWidth: 480 },
   heroBottom: { gap: spacing.sm },
   heroBottomRow: { flexDirection: "row", alignItems: "flex-end", gap: spacing.lg },
-  heroPoster: { width: 96, height: 144, borderRadius: radius.md, backgroundColor: "rgba(255,255,255,0.08)" },
+  heroPoster: { width: phone(80, 96), height: phone(120, 144), borderRadius: radius.md, backgroundColor: "rgba(255,255,255,0.08)" },
   heroLabel: { color: colors.textMuted, fontSize: font.sm, fontWeight: "700", letterSpacing: 1.5 },
-  heroTitle: { color: colors.onSurface, fontSize: font.xxxl, fontWeight: "800", letterSpacing: -0.5 },
-  heroBtns: { flexDirection: "row", gap: spacing.md, marginTop: spacing.md },
+  heroTitle: { color: colors.onSurface, fontSize: phone(22, font.xxxl), fontWeight: "800", letterSpacing: -0.5 },
+  heroBtns: { flexDirection: "row", gap: phone(spacing.sm, spacing.md), marginTop: phone(spacing.xs, spacing.md) },
   heroPrimary: {
     flexDirection: "row", gap: 8, alignItems: "center",
-    backgroundColor: "#fff", paddingHorizontal: spacing.xl, paddingVertical: 8, borderRadius: radius.pill,
+    backgroundColor: "#fff", paddingHorizontal: phone(spacing.lg, spacing.xl), paddingVertical: phone(6, 8), borderRadius: radius.pill,
     borderWidth: 2, borderColor: "transparent",
   },
-  heroPrimaryText: { color: "#fff", fontWeight: "700", fontSize: font.lg },
+  heroPrimaryText: { color: "#fff", fontWeight: "700", fontSize: phone(font.base, font.lg) },
   heroGhost: {
     flexDirection: "row", gap: 8, alignItems: "center",
-    backgroundColor: "rgba(255,255,255,0.15)", paddingHorizontal: spacing.lg, paddingVertical: 8, borderRadius: radius.pill,
+    backgroundColor: "rgba(255,255,255,0.15)", paddingHorizontal: phone(14, spacing.lg), paddingVertical: phone(6, 8), borderRadius: radius.pill,
     borderWidth: 2, borderColor: "transparent",
   },
   heroGhostText: { color: colors.onSurface, fontWeight: "600", fontSize: font.base },
 
-  section: { marginTop: spacing.xl },
-  sectionHeader: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", paddingHorizontal: spacing.lg, marginBottom: spacing.sm },
-  sectionTitle: { color: colors.onSurface, fontSize: font.xl, fontWeight: "700" },
+  section: { marginTop: phone(spacing.md, spacing.xl) },
+  sectionHeader: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", paddingHorizontal: spacing.lg, marginBottom: phone(0, spacing.sm) },
+  sectionTitle: { color: colors.onSurface, fontSize: phone(17, font.xl), fontWeight: "700" },
   sectionMore: { fontSize: font.sm, fontWeight: "600" },
   // Vertical room for the focused card's 1.06x scale + ring; without it the row's own
   // bounds clipped the top and bottom of the focus frame.
   // Vertical room for a focused card: ~2.5% scale of a ~300dp poster + 6dp ring, which the
   // horizontal list would otherwise clip at its top and bottom edges.
-  rowContent: { paddingHorizontal: spacing.lg, paddingVertical: 20, gap: spacing.md },
+  rowContent: { paddingHorizontal: phone(spacing.lg - GUTTER, spacing.lg), paddingVertical: phone(10, 20), gap: phone(0, spacing.md) },
   nextUpBadge: {
     position: "absolute",
     top: 8,
@@ -938,7 +946,7 @@ const styles = StyleSheet.create({
   posterTitle: { color: colors.onSurface, fontSize: font.sm, fontWeight: "600" },
   // Room for the focused card's scale + ring so the title never sits under it.
   // Focus = opacity, not colour: a colour change re-lays out the text on the UI thread.
-  cardTitle: { marginTop: 12, paddingHorizontal: 2, color: "#fff", opacity: 0.6 },
+  cardTitle: { marginTop: phone(6, 12), paddingHorizontal: 2, color: "#fff", opacity: 0.6 },
   cardTitleFocused: { opacity: 1 },
   remainingBadge: {
     position: "absolute", top: 6, right: 6,
@@ -947,11 +955,11 @@ const styles = StyleSheet.create({
   remainingBadgeText: { color: "#fff", fontSize: 10, fontWeight: "700" },
   progressBar: { height: 3, backgroundColor: "rgba(255,255,255,0.2)", borderRadius: 2, overflow: "hidden" },
   progressFill: { height: "100%" },
-  // Same left edge as the poster cards (they sit inside a CARD_GUTTER): a card that
+  // Same left edge as the poster cards (they sit inside a GUTTER): a card that
   // starts further left "wins" D-pad Left from the row above over the nav rail.
-  channelCard: { width: 130, alignItems: "center", gap: 6, marginHorizontal: CARD_GUTTER },
+  channelCard: { width: phone(104, 130), alignItems: "center", gap: phone(4, 6), marginHorizontal: GUTTER },
   channelLogoBox: {
-    width: 130, height: 80, borderRadius: radius.md, backgroundColor: colors.surfaceSecondary,
+    width: 130, height: phone(62, 80), borderRadius: radius.md, backgroundColor: colors.surfaceSecondary,
     alignItems: "center", justifyContent: "center", borderWidth: 1, borderColor: colors.border,
   },
   channelLogo: { width: "70%", height: "70%" },

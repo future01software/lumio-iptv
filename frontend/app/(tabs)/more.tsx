@@ -157,7 +157,7 @@ function Row({ icon, label, onPress, testID, accentColor }: any) {
 
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.surface },
-  title: { color: colors.onSurface, fontSize: font.xxl, fontWeight: "800", paddingHorizontal: spacing.lg, paddingVertical: spacing.md },
+  title: { color: colors.onSurface, fontSize: font.xl, fontWeight: "800", paddingHorizontal: spacing.lg, paddingVertical: spacing.md },
   profileCard: { flexDirection: "row", gap: spacing.md, padding: spacing.lg, backgroundColor: colors.surfaceSecondary, borderRadius: radius.lg, borderWidth: 1, borderColor: colors.border, alignItems: "center" },
   avatar: { width: 56, height: 56, borderRadius: 28, backgroundColor: colors.brandTertiary, alignItems: "center", justifyContent: "center" },
   profileName: { color: colors.onSurface, fontSize: font.xl, fontWeight: "700" },

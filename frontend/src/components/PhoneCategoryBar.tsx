@@ -88,21 +88,21 @@ export function PhoneCategoryBar({
 
 const styles = StyleSheet.create({
   wrap: { paddingTop: spacing.sm, gap: spacing.md },
-  title: { color: colors.onSurface, fontSize: font.xxl, fontWeight: "800", paddingHorizontal: spacing.lg },
+  title: { color: colors.onSurface, fontSize: font.xl, fontWeight: "800", paddingHorizontal: spacing.lg },
   searchBox: {
     flexDirection: "row",
     alignItems: "center",
     gap: spacing.sm,
     marginHorizontal: spacing.lg,
     paddingHorizontal: spacing.md,
-    height: 44,
+    height: 40,
     borderRadius: radius.md,
     backgroundColor: colors.surfaceSecondary,
   },
   searchInput: { flex: 1, color: colors.onSurface, fontSize: font.base, padding: 0 },
   chips: { paddingHorizontal: spacing.lg, gap: spacing.sm },
   chip: {
-    height: 36,
+    height: 32,
     maxWidth: 240,
     paddingHorizontal: spacing.md,
     borderRadius: radius.pill,

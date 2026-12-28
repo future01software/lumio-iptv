@@ -1,3 +1,4 @@
+import { isNativeTVSync, isTVStyleLayout } from "@/src/utils/form-factor";
 import { chosenChip, focusChip, focusGrow } from "@/src/theme/focus";
 import { focusLate } from "@/src/tv/spatial-nav";
 import { IS_TIZEN } from "@/src/tv/is-tizen";
@@ -162,24 +163,24 @@ export default function SeriesDetail() {
               onPress={() => router.back()} 
               testID="series-back"
               style={[
-                { width: 80, height: 80, alignItems: "center", justifyContent: "center" },
+                { width: isTVStyle ? 80 : 56, height: isTVStyle ? 80 : 56, alignItems: "center", justifyContent: "center" },
                 backFocused && { borderRadius: 40, ...focusGrow() }
               ]}
             >
-              <Ionicons name="chevron-back" size={36} color="#fff" style={{ marginLeft: 8 }} />
+              <Ionicons name="chevron-back" size={isTVStyle ? 36 : 26} color="#fff" style={{ marginLeft: 8 }} />
             </TouchableOpacity>
-            <View style={{ flexDirection: "row", gap: spacing.sm, paddingRight: spacing.lg, paddingTop: spacing.lg }}>
+            <View style={{ flexDirection: "row", gap: spacing.sm, paddingRight: spacing.lg, paddingTop: isTVStyle ? spacing.lg : 7 }}>
               <TouchableOpacity
                 onFocus={() => setWatchFocused(true)}
                 onBlur={() => setWatchFocused(false)}
                 onPress={() => toggleWatchlist({ item_id: seriesObj.id, kind: "series", name: seriesObj.name, logo: seriesObj.logo })}
                 testID="series-watchlist"
                 style={[
-                  { width: 50, height: 50, borderRadius: 25, alignItems: "center", justifyContent: "center" },
+                  { width: isTVStyle ? 50 : 42, height: isTVStyle ? 50 : 42, borderRadius: 25, alignItems: "center", justifyContent: "center" },
                   watchFocused && focusGrow()
                 ]}
               >
-                <Ionicons name={watchlists[seriesObj.id] ? "bookmark" : "bookmark-outline"} size={28} color={watchlists[seriesObj.id] ? accentColor : "#fff"} />
+                <Ionicons name={watchlists[seriesObj.id] ? "bookmark" : "bookmark-outline"} size={isTVStyle ? 28 : 22} color={watchlists[seriesObj.id] ? accentColor : "#fff"} />
               </TouchableOpacity>
               <TouchableOpacity
                 onFocus={() => setFavFocused(true)}
@@ -187,11 +188,11 @@ export default function SeriesDetail() {
                 onPress={() => toggleFavorite({ item_id: seriesObj.id, name: seriesObj.name, logo: seriesObj.logo, kind: "series" })}
                 testID="series-favorite"
                 style={[
-                  { width: 50, height: 50, borderRadius: 25, alignItems: "center", justifyContent: "center" },
+                  { width: isTVStyle ? 50 : 42, height: isTVStyle ? 50 : 42, borderRadius: 25, alignItems: "center", justifyContent: "center" },
                   favFocused && focusGrow()
                 ]}
               >
-                <Ionicons name={isFav ? "heart" : "heart-outline"} size={28} color={isFav ? accentColor : "#fff"} />
+                <Ionicons name={isFav ? "heart" : "heart-outline"} size={isTVStyle ? 28 : 22} color={isFav ? accentColor : "#fff"} />
               </TouchableOpacity>
               <TouchableOpacity
                 onFocus={() => setCollFocused(true)}
@@ -199,11 +200,11 @@ export default function SeriesDetail() {
                 onPress={() => setShowAddToCollection(true)}
                 testID="series-add-to-collection"
                 style={[
-                  { width: 50, height: 50, borderRadius: 25, alignItems: "center", justifyContent: "center" },
+                  { width: isTVStyle ? 50 : 42, height: isTVStyle ? 50 : 42, borderRadius: 25, alignItems: "center", justifyContent: "center" },
                   collFocused && focusGrow()
                 ]}
               >
-                <Ionicons name="folder-outline" size={26} color="#fff" />
+                <Ionicons name="folder-outline" size={isTVStyle ? 26 : 22} color="#fff" />
               </TouchableOpacity>
             </View>
           </View>
@@ -439,7 +440,7 @@ const styles = StyleSheet.create({
   infoTV: { flex: 1, paddingTop: 72 },
   body: { paddingHorizontal: spacing.lg },
   bodyTV: { paddingHorizontal: 56 },
-  title: { color: colors.onSurface, fontSize: font.xxxl, fontWeight: "800" },
+  title: { color: colors.onSurface, fontSize: isTVStyleLayout(isNativeTVSync()) ? font.xxxl : font.xxl, fontWeight: "800" },
   sectionTitle: { color: colors.onSurface, fontSize: font.xl, fontWeight: "700" },
   metaRow: { flexDirection: "row", gap: spacing.sm, marginTop: spacing.md, flexWrap: "wrap" },
   pill: { backgroundColor: "rgba(255,255,255,0.1)", borderRadius: radius.pill, paddingHorizontal: spacing.md, paddingVertical: 4 },

@@ -1973,12 +1973,12 @@ export default function Player() {
             onTogglePlay={togglePlay}
             onSeekBack={() => (isLive ? zapChannel(-1) : seekBy(-10))}
             onSeekForward={() => (isLive ? zapChannel(1) : seekBy(10))}
-            prevIcon={isLive ? "chevron-back-circle" : "play-back"}
-            nextIcon={isLive ? "chevron-forward-circle" : "play-forward"}
+            prevIcon={isLive ? "play-skip-back" : "play-back"}
+            nextIcon={isLive ? "play-skip-forward" : "play-forward"}
             accentColor={accentColor}
             onInteract={scheduleHide}
             actions={secondaryActions}
-            collapseActions={isPhone || (!ON_TV && winWidth < 760)}
+            collapseActions={!ON_TV && winWidth < (Platform.OS === "web" ? 760 : 700)}
             moreOpen={showMoreMenu}
             onToggleMore={() => setShowMoreMenu((v) => !v)}
             volume={

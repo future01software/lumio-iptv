@@ -7,6 +7,7 @@ import { useIPTV } from "@/src/store/iptv-store";
 import { openedFromRail } from "@/src/hooks/use-focus-memory";
 import { IS_TIZEN } from "@/src/tv/is-tizen";
 import { tvToast } from "@/src/tv/setup";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Tabs, useFocusEffect, usePathname, useRouter } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import { Platform, StyleSheet, View, Text, findNodeHandle, BackHandler, ToastAndroid } from "react-native";
@@ -341,6 +342,7 @@ export default function TabsLayout() {
   const { t } = useI18n();
   const { accentColor } = useTheme();
   const { isTVStyle, isTV } = useResponsive();
+  const insets = useSafeAreaInsets();
   const isWeb = Platform.OS === 'web';
   // Desktop and TV share the Nuvio rail; phones/tablets keep the bottom tab bar.
   const showRail = isWeb || isTV;
@@ -355,8 +357,9 @@ export default function TabsLayout() {
               borderTopWidth: 0,
               backgroundColor: Platform.OS === "android" ? "rgba(10,10,10,0.95)" : "transparent",
               elevation: 0,
-              height: 88,
-              paddingTop: 8,
+              // The system keys or home bar lie under it.
+              height: 62 + insets.bottom,
+              paddingTop: 6,
               width: "100%",
               maxWidth: 600,
               alignSelf: "center",
@@ -368,7 +371,7 @@ export default function TabsLayout() {
                 <View style={[StyleSheet.absoluteFill, { backgroundColor: "rgba(10,10,10,0.95)" }]} />
               ),
             tabBarLabelStyle: { fontSize: 11, fontWeight: "600", marginTop: 2 },
-  }), [accentColor, isTVStyle, showRail]);
+  }), [accentColor, isTVStyle, showRail, insets.bottom]);
   const railShift = useSharedValue(0);
   const shiftStyle = useAnimatedStyle(() => ({ transform: [{ translateX: railShift.value }] }));
 

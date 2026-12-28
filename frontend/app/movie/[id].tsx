@@ -1,3 +1,4 @@
+import { isNativeTVSync, isTVStyleLayout } from "@/src/utils/form-factor";
 import { fillTone } from "@/src/utils/color";
 import { focusGrow } from "@/src/theme/focus";
 import React, { useMemo } from "react";
@@ -132,24 +133,24 @@ export default function MovieDetail() {
               onPress={() => router.back()} 
               testID="movie-back"
               style={[
-                { width: 80, height: 80, alignItems: "center", justifyContent: "center" },
+                { width: isTVStyle ? 80 : 56, height: isTVStyle ? 80 : 56, alignItems: "center", justifyContent: "center" },
                 backFocused && { borderRadius: 40, ...focusGrow() }
               ]}
             >
-              <Ionicons name="chevron-back" size={36} color="#fff" style={{ marginLeft: 8 }} />
+              <Ionicons name="chevron-back" size={isTVStyle ? 36 : 26} color="#fff" style={{ marginLeft: 8 }} />
             </TouchableOpacity>
-            <View style={{ flexDirection: "row", gap: spacing.sm, paddingRight: spacing.lg, paddingTop: spacing.lg }}>
+            <View style={{ flexDirection: "row", gap: spacing.sm, paddingRight: spacing.lg, paddingTop: isTVStyle ? spacing.lg : 7 }}>
               <TouchableOpacity
                 onFocus={() => setWatchFocused(true)}
                 onBlur={() => setWatchFocused(false)}
                 onPress={() => toggleWatchlist({ item_id: movie.id, kind: "movie", name: movie.name, logo: movie.logo, url: movie.url })}
                 testID="movie-watchlist"
                 style={[
-                  { width: 50, height: 50, borderRadius: 25, alignItems: "center", justifyContent: "center" },
+                  { width: isTVStyle ? 50 : 42, height: isTVStyle ? 50 : 42, borderRadius: 25, alignItems: "center", justifyContent: "center" },
                   watchFocused && focusGrow()
                 ]}
               >
-                <Ionicons name={watchlists[movie.id] ? "bookmark" : "bookmark-outline"} size={28} color={watchlists[movie.id] ? accentColor : "#fff"} />
+                <Ionicons name={watchlists[movie.id] ? "bookmark" : "bookmark-outline"} size={isTVStyle ? 28 : 22} color={watchlists[movie.id] ? accentColor : "#fff"} />
               </TouchableOpacity>
               <TouchableOpacity
                 onFocus={() => setFavFocused(true)}
@@ -157,11 +158,11 @@ export default function MovieDetail() {
                 onPress={() => toggleFavorite({ item_id: movie.id, name: movie.name, logo: movie.logo, url: movie.url, kind: "movie" })}
                 testID="movie-favorite"
                 style={[
-                  { width: 50, height: 50, borderRadius: 25, alignItems: "center", justifyContent: "center" },
+                  { width: isTVStyle ? 50 : 42, height: isTVStyle ? 50 : 42, borderRadius: 25, alignItems: "center", justifyContent: "center" },
                   favFocused && focusGrow()
                 ]}
               >
-                <Ionicons name={isFav ? "heart" : "heart-outline"} size={28} color={isFav ? accentColor : "#fff"} />
+                <Ionicons name={isFav ? "heart" : "heart-outline"} size={isTVStyle ? 28 : 22} color={isFav ? accentColor : "#fff"} />
               </TouchableOpacity>
               <TouchableOpacity
                 onFocus={() => setCollFocused(true)}
@@ -169,11 +170,11 @@ export default function MovieDetail() {
                 onPress={() => setShowAddToCollection(true)}
                 testID="movie-add-to-collection"
                 style={[
-                  { width: 50, height: 50, borderRadius: 25, alignItems: "center", justifyContent: "center" },
+                  { width: isTVStyle ? 50 : 42, height: isTVStyle ? 50 : 42, borderRadius: 25, alignItems: "center", justifyContent: "center" },
                   collFocused && focusGrow()
                 ]}
               >
-                <Ionicons name="folder-outline" size={26} color="#fff" />
+                <Ionicons name="folder-outline" size={isTVStyle ? 26 : 22} color="#fff" />
               </TouchableOpacity>
             </View>
           </View>
@@ -362,9 +363,9 @@ function DownloadActionRow({ item, accentColor, isTVStyle, onDownload, onPause, 
         <View style={styles.dlTrack}><View style={[styles.dlFill, { width: `${percent}%`, backgroundColor: accentColor }]} /></View>
       </View>
       {item.status === "downloading" ? (
-        <TouchableOpacity onPress={onPause} hitSlop={8} testID="movie-download-pause"><Ionicons name="pause-circle" size={28} color="#fff" /></TouchableOpacity>
+        <TouchableOpacity onPress={onPause} hitSlop={8} testID="movie-download-pause"><Ionicons name="pause-circle" size={isTVStyle ? 28 : 22} color="#fff" /></TouchableOpacity>
       ) : (
-        <TouchableOpacity onPress={onResume} hitSlop={8} testID="movie-download-resume"><Ionicons name="play-circle" size={28} color="#fff" /></TouchableOpacity>
+        <TouchableOpacity onPress={onResume} hitSlop={8} testID="movie-download-resume"><Ionicons name="play-circle" size={isTVStyle ? 28 : 22} color="#fff" /></TouchableOpacity>
       )}
       <TouchableOpacity onPress={onCancel} hitSlop={8} testID="movie-download-cancel"><Ionicons name="close-circle" size={24} color={colors.textMuted} /></TouchableOpacity>
     </View>
@@ -386,7 +387,7 @@ const styles = StyleSheet.create({
   similar: { paddingHorizontal: spacing.lg },
   similarTV: { paddingHorizontal: 56 },
   actionRow: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: spacing.md, marginTop: spacing.xl },
-  title: { color: colors.onSurface, fontSize: font.xxxl, fontWeight: "800", letterSpacing: -0.5 },
+  title: { color: colors.onSurface, fontSize: isTVStyleLayout(isNativeTVSync()) ? font.xxxl : font.xxl, fontWeight: "800", letterSpacing: -0.5 },
   metaRow: { flexDirection: "row", flexWrap: "wrap", gap: spacing.sm, marginTop: spacing.md },
   pill: { backgroundColor: "rgba(255,255,255,0.1)", borderRadius: radius.pill, paddingHorizontal: spacing.md, paddingVertical: 4 },
   pillText: { color: colors.onSurface, fontSize: font.sm, fontWeight: "600" },

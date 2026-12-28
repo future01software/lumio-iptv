@@ -280,7 +280,7 @@ const styles = StyleSheet.create({
   emptyText: { color: colors.textMuted },
   headerWrap: { backgroundColor: colors.surface, paddingHorizontal: spacing.lg, paddingBottom: spacing.sm, borderBottomWidth: 1, borderBottomColor: colors.divider },
   headerRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingTop: spacing.sm, marginBottom: spacing.md },
-  title: { color: colors.onSurface, fontSize: font.xxl, fontWeight: "800" },
+  title: { color: colors.onSurface, fontSize: font.xl, fontWeight: "800" },
   searchBox: {
     flexDirection: "row", alignItems: "center", gap: 8,
     backgroundColor: colors.surfaceSecondary, borderRadius: radius.md,
@@ -293,6 +293,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.lg, height: 36, justifyContent: "center",
     borderRadius: radius.pill, backgroundColor: colors.surfaceSecondary,
     borderWidth: 2, borderColor: colors.border, flexShrink: 0,
+    marginRight: spacing.sm, // FlashList leaves out the "gap" of the row
   },
   chipText: { color: colors.onSurfaceSecondary, fontSize: font.sm, fontWeight: "600" },
   chipTextActive: { color: colors.onBrandPrimary },

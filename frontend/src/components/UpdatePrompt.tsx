@@ -2,6 +2,8 @@ import { fillTone } from "@/src/utils/color";
 import { focusGrow } from "@/src/theme/focus";
 import React from "react";
 import { View, Text, StyleSheet, Platform } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { ON_TV } from "@/src/tv/tv-size";
 import { usePathname } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 
@@ -23,6 +25,7 @@ export function UpdatePrompt() {
   const install = useUpdates((s) => s.install);
   const dismiss = useUpdates((s) => s.dismiss);
 
+  const insets = useSafeAreaInsets();
   const watching = usePathname() === "/player"; // it waits until the film is over
 
   const visible =
@@ -31,7 +34,7 @@ export function UpdatePrompt() {
 
   const downloading = status === "downloading";
   return (
-    <View style={styles.wrap} pointerEvents="box-none">
+    <View style={[styles.wrap, Platform.OS !== "web" && !ON_TV && { bottom: insets.bottom + 74 }]} pointerEvents="box-none">
       <View style={styles.card}>
         <View style={styles.header}>
           <View style={[styles.iconChip, { backgroundColor: `${accentColor}33` }]}>

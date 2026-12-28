@@ -25,8 +25,8 @@ type Props = {
 };
 
 /**
- * Floating frosted panel for secondary player actions on narrow layouts —
- * Stremio collapses the same row behind a "⋮" button below its breakpoint.
+ * Frosted panel for the secondary player actions on narrow screens, opened by "…" and
+ * shown where the main buttons were.
  */
 export function PlayerMoreMenu({ visible, actions, accentColor, onInteract }: Props) {
   if (!visible) return null;
@@ -53,10 +53,8 @@ export function PlayerMoreMenu({ visible, actions, accentColor, onInteract }: Pr
 
 const styles = StyleSheet.create({
   panel: {
-    position: "absolute",
-    right: 20,
-    bottom: 96,
-    maxWidth: "92%",
+    alignSelf: "center",
+    maxWidth: "100%",
     overflow: "hidden",
     padding: spacing.sm,
     ...(glassPanel as any),

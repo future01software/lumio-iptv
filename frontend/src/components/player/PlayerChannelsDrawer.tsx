@@ -165,6 +165,8 @@ function PanelHead({ title, count }: { title: string; count: number }) {
 }
 
 function EdgeTab({ onPress }: { onPress: () => void }) {
+  // Phones have "Kanallar" among the buttons; the sign stayed on the picture all the time.
+  if (Platform.OS !== "web") return null;
   return (
     <Pressable style={styles.edgeTab} onPress={onPress} hitSlop={10} testID="player-channels-tab">
       <Ionicons name="list" size={20} color="#fff" />
